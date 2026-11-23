@@ -49,13 +49,9 @@ const memUnderestCond = `(floor((max_over_time(sum by (name, namespace) (acm_rs_
 const runningVMFilter = `(max by (name, namespace) (kubevirt_vm_running_status_last_transition_timestamp_seconds{cluster="$cluster", namespace=~"$namespace"} > 0) > 0)`
 
 // runningVMFilterAtEnd is runningVMFilter pinned to the end of the dashboard time range.
-// Perses evaluates StatChart queries as range queries and displays the last non-null
-// point ("last-number"), whereas Table panels run instant queries at the range end. Without
-// "@ end()" a stopped VM keeps contributing to the stat totals until its last running point
-// leaves the selected time range, while it disappears from the tables immediately.
-// Pinning every selector of the stat queries with "@ end()" makes each step evaluate at the
-// range end, so stat totals and table rows always agree. Replace with the per-query
-// "instant" option once the shipped Perses Prometheus plugin (>= 0.59) supports it.
+// BuildStatPanel sets query instant:true so Perses uses /api/v1/query at the range end
+// (matching Table panels). @ end() remains as a safety net when a runtime ignores
+// instant and still issues query_range with last-number aggregation.
 const runningVMFilterAtEnd = `(max by (name, namespace) (kubevirt_vm_running_status_last_transition_timestamp_seconds{cluster="$cluster", namespace=~"$namespace"} @ end() > 0) > 0)`
 
 var overestRedThreshold = &commonSdk.Thresholds{

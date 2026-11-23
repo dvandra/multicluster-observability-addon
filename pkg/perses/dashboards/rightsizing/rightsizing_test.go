@@ -155,25 +155,27 @@ func TestBuildVMOverview(t *testing.T) {
 		assert.Contains(t, specStr, "start=$__range", "drill-down links must pass the current time range")
 	})
 
-	// Perses runs StatChart queries as range queries (showing the last non-null point) but
-	// Table queries as instant queries at the range end. The stat queries are pinned with
-	// "@ end()" so a stopped VM disappears from the totals and the tables at the same time.
-	t.Run("stat panels are pinned to the range end, table panels stay instant", func(t *testing.T) {
+	// StatChart queries set instant:true (one /api/v1/query at range end). @ end() remains
+	// as a fallback if a runtime ignores the flag and still issues query_range.
+	t.Run("stat panels are instant and pinned to the range end; tables stay instant", func(t *testing.T) {
 		statPanels := 0
 		for name, p := range spec.Panels {
 			for i, q := range p.Spec.Queries {
 				raw, err := json.Marshal(q.Spec.Plugin.Spec)
 				require.NoError(t, err)
 				var ps struct {
-					Query string `json:"query"`
+					Query   string `json:"query"`
+					Instant bool   `json:"instant"`
 				}
 				require.NoError(t, json.Unmarshal(raw, &ps))
 				switch p.Spec.Plugin.Kind {
 				case "StatChart":
 					statPanels++
+					assert.True(t, ps.Instant, "panel %s query %d must set instant:true", name, i)
 					assert.Equal(t, 2, strings.Count(ps.Query, "[$days:] @ end()"), "panel %s query %d: both subqueries must be pinned to the range end", name, i)
 					assert.Contains(t, ps.Query, "} @ end() > 0) > 0)", "panel %s query %d: running VM filter must be pinned to the range end", name, i)
 				case "Table":
+					assert.False(t, ps.Instant, "panel %s query %d: tables rely on panel queryOptions, not the query flag", name, i)
 					assert.NotContains(t, ps.Query, "@ end()", "panel %s query %d: table queries are already instant", name, i)
 				}
 			}

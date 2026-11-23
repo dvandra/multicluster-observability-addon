@@ -48,4 +48,27 @@ func TestBuildWorkloadRightSizing(t *testing.T) {
 		assert.NotContains(t, specStr, "topk(20, max_over_time")
 		assert.Contains(t, specStr, "profile=")
 	})
+
+	t.Run("stat panels force instant queries; bar charts stay range", func(t *testing.T) {
+		statInstant := 0
+		for name, p := range spec.Panels {
+			for i, q := range p.Spec.Queries {
+				raw, err := json.Marshal(q.Spec.Plugin.Spec)
+				require.NoError(t, err)
+				var ps struct {
+					Query   string `json:"query"`
+					Instant bool   `json:"instant"`
+				}
+				require.NoError(t, json.Unmarshal(raw, &ps))
+				switch p.Spec.Plugin.Kind {
+				case "StatChart":
+					statInstant++
+					assert.True(t, ps.Instant, "panel %s query %d must set instant:true", name, i)
+				case "BarChart":
+					assert.False(t, ps.Instant, "panel %s query %d must remain a range query", name, i)
+				}
+			}
+		}
+		assert.Equal(t, 10, statInstant, "expected 10 overview workload stat panels")
+	})
 }

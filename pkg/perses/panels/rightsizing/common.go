@@ -5,10 +5,13 @@
 package rightsizing
 
 import (
+	"encoding/json"
+
 	"github.com/perses/community-mixins/pkg/dashboards"
 	commonSdk "github.com/perses/perses/go-sdk/common"
 	"github.com/perses/perses/go-sdk/panel"
 	panelgroup "github.com/perses/perses/go-sdk/panel-group"
+	sdkquery "github.com/perses/perses/go-sdk/query"
 	"github.com/perses/plugins/prometheus/sdk/go/query"
 	statPanel "github.com/perses/plugins/statchart/sdk/go"
 	tablePanel "github.com/perses/plugins/table/sdk/go"
@@ -25,8 +28,18 @@ type StatPanelConfig struct {
 	Thresholds  *commonSdk.Thresholds
 }
 
+// instantQuerySpec extends PrometheusTimeSeriesQuery with instant:true so StatChart
+// panels call /api/v1/query once instead of query_range across hundreds of steps.
+// The pinned SDK (prometheus plugin v0.57.1) does not expose Instant yet; newer
+// Perses/COO plugins honor this field as a per-query override of the panel mode.
+type instantQuerySpec struct {
+	query.PluginSpec
+	Instant bool `json:"instant"`
+}
+
 // BuildStatPanel creates a stat panel with the given configuration.
-// This provides a reusable way to create consistent stat panels across dashboards.
+// Queries are forced to instant mode so max_over_time(...[$days:]) expressions
+// evaluate once at the dashboard range end (matching Grafana and Table panels).
 func BuildStatPanel(datasourceName string, cfg StatPanelConfig) panelgroup.Option {
 	opts := []statPanel.Option{
 		statPanel.Calculation("last-number"),
@@ -42,10 +55,31 @@ func BuildStatPanel(datasourceName string, cfg StatPanelConfig) panelgroup.Optio
 	return panelgroup.AddPanel(cfg.Title,
 		panel.Description(cfg.Description),
 		statPanel.Chart(opts...),
-		panel.AddQuery(
-			query.PromQL(cfg.Query, dashboards.AddQueryDataSource(datasourceName)),
-		),
+		panel.AddQuery(instantPromQL(cfg.Query, datasourceName)),
 	)
+}
+
+// instantPromQL builds a PrometheusTimeSeriesQuery that forces instant evaluation.
+func instantPromQL(expr, datasourceName string) sdkquery.Option {
+	base := query.PromQL(expr, dashboards.AddQueryDataSource(datasourceName))
+	if base.Error != nil {
+		return base
+	}
+	raw, err := json.Marshal(base.Plugin.Spec)
+	if err != nil {
+		base.Error = err
+		return base
+	}
+	var spec query.PluginSpec
+	if err := json.Unmarshal(raw, &spec); err != nil {
+		base.Error = err
+		return base
+	}
+	base.Plugin.Spec = instantQuerySpec{
+		PluginSpec: spec,
+		Instant:    true,
+	}
+	return base
 }
 
 // DataLink adds a clickable hyperlink to a table column for drill-down navigation.
