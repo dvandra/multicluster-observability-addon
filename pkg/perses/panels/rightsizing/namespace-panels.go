@@ -45,11 +45,19 @@ var nsUtilizationThreshold = &commonSdk.Thresholds{
 	},
 }
 
+// nsStatLookback is the cluster stat window: one range scan of the selected $days.
+// The previous max_over_time(sum by (cluster)(...)[$days:]) subquery was re-run on every
+// StatChart query_range step and timed out (504) on long $days windows.
+func nsStatLookback(metric, profile string) string {
+	return `sum(max_over_time(` + metric + `{cluster="$cluster", profile="` + profile + `"}[$days]))`
+}
+
+// CPURecommendationPanel renders the cluster CPU recommendation stat.
 func CPURecommendationPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "CPU Recommendation",
 		Description: "CPU recommendation for the selected cluster",
-		Query:       `max_over_time(sum by (cluster)(acm_rs:cluster:cpu_recommendation{cluster="$cluster", profile="$cpu_profile"})[$days:])`,
+		Query:       nsStatLookback("acm_rs:cluster:cpu_recommendation", "$cpu_profile"),
 		Unit:        &dashboards.DecimalUnit,
 		Decimals:    2,
 		FontSize:    40,
@@ -57,11 +65,12 @@ func CPURecommendationPanel(datasourceName string) panelgroup.Option {
 	})
 }
 
+// CPUUsagePanel renders the cluster CPU usage stat.
 func CPUUsagePanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "CPU Usage",
 		Description: "CPU usage for the selected cluster",
-		Query:       `max_over_time(sum by (cluster)(acm_rs:cluster:cpu_usage{cluster="$cluster", profile="$cpu_profile"})[$days:])`,
+		Query:       nsStatLookback("acm_rs:cluster:cpu_usage", "$cpu_profile"),
 		Unit:        &dashboards.DecimalUnit,
 		Decimals:    2,
 		FontSize:    40,
@@ -69,11 +78,12 @@ func CPUUsagePanel(datasourceName string) panelgroup.Option {
 	})
 }
 
+// CPURequestPanel renders the cluster CPU request stat.
 func CPURequestPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "CPU Request",
 		Description: "CPU request for the selected cluster",
-		Query:       `max_over_time(sum by (cluster)(acm_rs:cluster:cpu_request{cluster="$cluster", profile="$cpu_profile"})[$days:])`,
+		Query:       nsStatLookback("acm_rs:cluster:cpu_request", "$cpu_profile"),
 		Unit:        &dashboards.DecimalUnit,
 		Decimals:    2,
 		FontSize:    40,
@@ -81,11 +91,12 @@ func CPURequestPanel(datasourceName string) panelgroup.Option {
 	})
 }
 
+// CPUUtilizationPanel renders the cluster CPU utilization stat.
 func CPUUtilizationPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "CPU Utilization",
 		Description: "CPU utilization percentage for the selected cluster",
-		Query:       `max_over_time(sum by (cluster)(acm_rs:cluster:cpu_usage{cluster="$cluster", profile="$cpu_profile"})[$days:]) / max_over_time(sum by (cluster)(acm_rs:cluster:cpu_request{cluster="$cluster", profile="$cpu_profile"})[$days:])`,
+		Query:       nsStatLookback("acm_rs:cluster:cpu_usage", "$cpu_profile") + " / " + nsStatLookback("acm_rs:cluster:cpu_request", "$cpu_profile"),
 		Unit:        &dashboards.PercentDecimalUnit,
 		Decimals:    1,
 		FontSize:    40,
@@ -93,11 +104,12 @@ func CPUUtilizationPanel(datasourceName string) panelgroup.Option {
 	})
 }
 
+// MemRecommendationPanel renders the cluster memory recommendation stat.
 func MemRecommendationPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "Memory Recommendation",
 		Description: "Memory recommendation for the selected cluster",
-		Query:       `max_over_time(sum by (cluster)(acm_rs:cluster:memory_recommendation{cluster="$cluster", profile="$memory_profile"})[$days:])`,
+		Query:       nsStatLookback("acm_rs:cluster:memory_recommendation", "$memory_profile"),
 		Unit:        &dashboards.BytesUnit,
 		Decimals:    1,
 		FontSize:    40,
@@ -105,11 +117,12 @@ func MemRecommendationPanel(datasourceName string) panelgroup.Option {
 	})
 }
 
+// MemUsagePanel renders the cluster memory usage stat.
 func MemUsagePanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "Memory Usage",
 		Description: "Memory usage for the selected cluster",
-		Query:       `max_over_time(sum by (cluster)(acm_rs:cluster:memory_usage{cluster="$cluster", profile="$memory_profile"})[$days:])`,
+		Query:       nsStatLookback("acm_rs:cluster:memory_usage", "$memory_profile"),
 		Unit:        &dashboards.BytesUnit,
 		Decimals:    1,
 		FontSize:    40,
@@ -117,11 +130,12 @@ func MemUsagePanel(datasourceName string) panelgroup.Option {
 	})
 }
 
+// MemRequestPanel renders the cluster memory request stat.
 func MemRequestPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "Memory Request",
 		Description: "Memory request for the selected cluster",
-		Query:       `max_over_time(sum by (cluster)(acm_rs:cluster:memory_request{cluster="$cluster", profile="$memory_profile"})[$days:])`,
+		Query:       nsStatLookback("acm_rs:cluster:memory_request", "$memory_profile"),
 		Unit:        &dashboards.BytesUnit,
 		Decimals:    1,
 		FontSize:    40,
@@ -129,11 +143,12 @@ func MemRequestPanel(datasourceName string) panelgroup.Option {
 	})
 }
 
+// MemUtilizationPanel renders the cluster memory utilization stat.
 func MemUtilizationPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "Memory Utilization",
 		Description: "Memory utilization percentage for the selected cluster",
-		Query:       `max_over_time(sum by (cluster)(acm_rs:cluster:memory_usage{cluster="$cluster", profile="$memory_profile"})[$days:]) / max_over_time(sum by (cluster)(acm_rs:cluster:memory_request{cluster="$cluster", profile="$memory_profile"})[$days:])`,
+		Query:       nsStatLookback("acm_rs:cluster:memory_usage", "$memory_profile") + " / " + nsStatLookback("acm_rs:cluster:memory_request", "$memory_profile"),
 		Unit:        &dashboards.PercentDecimalUnit,
 		Decimals:    1,
 		FontSize:    40,

@@ -109,8 +109,7 @@ func TestBuildNamespaceRightSizing_Idempotent(t *testing.T) {
 	assert.Equal(t, string(data1), string(data2), "repeated builds should produce identical specs")
 }
 
-// --- VM Overview Dashboard ---
-
+// TestBuildVMOverview verifies VM overview stats use an instant [$days] scan and tables stay range queries.
 func TestBuildVMOverview(t *testing.T) {
 	db, err := BuildVMOverview(testProject, testDatasource, testClusterLbl)
 	require.NoError(t, err)
@@ -155,9 +154,8 @@ func TestBuildVMOverview(t *testing.T) {
 		assert.Contains(t, specStr, "start=$__range", "drill-down links must pass the current time range")
 	})
 
-	// StatChart queries set instant:true (one /api/v1/query at range end). @ end() remains
-	// as a fallback if a runtime ignores the flag and still issues query_range.
-	t.Run("stat panels are instant and pinned to the range end; tables stay instant", func(t *testing.T) {
+	// instant evaluates the [$days] lookback once at the dashboard end, so #620's @ end() pin is omitted.
+	t.Run("stat panels scan once at the range end; tables stay range", func(t *testing.T) {
 		statPanels := 0
 		for name, p := range spec.Panels {
 			for i, q := range p.Spec.Queries {
@@ -165,22 +163,27 @@ func TestBuildVMOverview(t *testing.T) {
 				require.NoError(t, err)
 				var ps struct {
 					Query   string `json:"query"`
-					Instant bool   `json:"instant"`
+					Instant *bool  `json:"instant,omitempty"`
+					MinStep string `json:"minStep"`
 				}
 				require.NoError(t, json.Unmarshal(raw, &ps))
 				switch p.Spec.Plugin.Kind {
 				case "StatChart":
 					statPanels++
-					assert.True(t, ps.Instant, "panel %s query %d must set instant:true", name, i)
-					assert.Equal(t, 2, strings.Count(ps.Query, "[$days:] @ end()"), "panel %s query %d: both subqueries must be pinned to the range end", name, i)
-					assert.Contains(t, ps.Query, "} @ end() > 0) > 0)", "panel %s query %d: running VM filter must be pinned to the range end", name, i)
+					require.NotNil(t, ps.Instant, "panel %s query %d must set instant", name, i)
+					assert.True(t, *ps.Instant, "panel %s query %d must run once via /api/v1/query", name, i)
+					assert.Empty(t, ps.MinStep, "panel %s query %d must not set minStep on an instant query", name, i)
+					assert.NotContains(t, ps.Query, "[$days:]", "panel %s query %d must not use a subquery", name, i)
+					assert.Contains(t, ps.Query, "[$days]", "panel %s query %d: lookback must stay a range scan", name, i)
+					assert.NotContains(t, ps.Query, "@ end()", "panel %s query %d: instant already evaluates at the dashboard end", name, i)
+					assert.Contains(t, ps.Query, "} > 0) > 0)", "panel %s query %d: running VM filter must stay", name, i)
 				case "Table":
-					assert.False(t, ps.Instant, "panel %s query %d: tables rely on panel queryOptions, not the query flag", name, i)
+					assert.Nil(t, ps.Instant, "panel %s query %d: tables rely on panel queryOptions, not the query flag", name, i)
 					assert.NotContains(t, ps.Query, "@ end()", "panel %s query %d: table queries are already instant", name, i)
 				}
 			}
 		}
-		assert.Equal(t, 4, statPanels, "expected the four total stat panels")
+		assert.Equal(t, 4, statPanels, "expected the four #620 total over/underestimation stat panels")
 	})
 }
 
@@ -314,6 +317,62 @@ func TestBuildVMUnderestimation_Idempotent(t *testing.T) {
 
 // --- Cross-Dashboard Consistency ---
 
+// TestRightSizingQueryModes keeps StatCharts on one instant [$days] scan and leaves every other panel a range query.
+func TestRightSizingQueryModes(t *testing.T) {
+	builders := []struct {
+		name string
+		fn   func(string, string, string) (dashboard.Builder, error)
+	}{
+		{"NamespaceRightSizing", BuildNamespaceRightSizing},
+		{"VMOverview", BuildVMOverview},
+		{"VMOverestimation", BuildVMOverestimation},
+		{"VMUnderestimation", BuildVMUnderestimation},
+		{"WorkloadRightSizing", BuildWorkloadRightSizing},
+		{"PodRightSizing", BuildPodRightSizing},
+		{"WorkloadDetail", BuildWorkloadDetail},
+		{"PodDetail", BuildPodDetail},
+	}
+	for _, b := range builders {
+		t.Run(b.name, func(t *testing.T) {
+			db, err := b.fn(testProject, testDatasource, testClusterLbl)
+			require.NoError(t, err)
+			stats := 0
+			for name, p := range db.Dashboard.Spec.Panels {
+				for i, q := range p.Spec.Queries {
+					raw, err := json.Marshal(q.Spec.Plugin.Spec)
+					require.NoError(t, err)
+					var ps struct {
+						Query   string `json:"query"`
+						Instant *bool  `json:"instant,omitempty"`
+						MinStep string `json:"minStep"`
+					}
+					require.NoError(t, json.Unmarshal(raw, &ps))
+					switch p.Spec.Plugin.Kind {
+					case "StatChart":
+						stats++
+						require.NotNil(t, ps.Instant, "panel %s query %d must set instant", name, i)
+						assert.True(t, *ps.Instant)
+						assert.Empty(t, ps.MinStep)
+						assert.NotContains(t, ps.Query, "[$days:]")
+						assert.NotContains(t, ps.Query, "@ end()")
+						assert.Contains(t, ps.Query, "[$days]")
+					case "Table", "TimeSeriesChart", "BarChart":
+						assert.Nil(t, ps.Instant, "panel %s query %d stays a range query", name, i)
+						assert.Empty(t, ps.MinStep)
+						assert.NotContains(t, ps.Query, "@ end()")
+					default:
+						t.Fatalf("panel %s has unexpected kind %s", name, p.Spec.Plugin.Kind)
+					}
+				}
+			}
+			if b.name != "PodRightSizing" {
+				assert.Positive(t, stats, "dashboard must contain stat panels")
+			}
+		})
+	}
+}
+
+// TestAllDashboards_ProjectAndDatasourceThreading checks project and datasource are threaded into every dashboard.
 func TestAllDashboards_ProjectAndDatasourceThreading(t *testing.T) {
 	customProject := "custom-project"
 	customDS := "custom-datasource"

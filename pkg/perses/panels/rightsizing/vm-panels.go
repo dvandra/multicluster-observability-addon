@@ -48,12 +48,6 @@ const memUnderestCond = `(floor((max_over_time(sum by (name, namespace) (acm_rs_
 // Design: "filter the VMs based on current state" — only show VMs that are currently running.
 const runningVMFilter = `(max by (name, namespace) (kubevirt_vm_running_status_last_transition_timestamp_seconds{cluster="$cluster", namespace=~"$namespace"} > 0) > 0)`
 
-// runningVMFilterAtEnd is runningVMFilter pinned to the end of the dashboard time range.
-// BuildStatPanel sets query instant:true so Perses uses /api/v1/query at the range end
-// (matching Table panels). @ end() remains as a safety net when a runtime ignores
-// instant and still issues query_range with last-number aggregation.
-const runningVMFilterAtEnd = `(max by (name, namespace) (kubevirt_vm_running_status_last_transition_timestamp_seconds{cluster="$cluster", namespace=~"$namespace"} @ end() > 0) > 0)`
-
 var overestRedThreshold = &commonSdk.Thresholds{
 	Steps: []commonSdk.StepOption{
 		{Value: 0, Color: "#1A7311"},
@@ -77,14 +71,15 @@ var memUnderestYellowThreshold = &commonSdk.Thresholds{
 
 // --- VM Overview Dashboard (main) panels ---
 
+// VMTotalCPUOverestimationPanel renders reclaimable CPU cores across running VMs (#620).
 func VMTotalCPUOverestimationPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "Total CPU Overestimation",
 		Description: "Total number of overestimated CPU cores across all VMs in the selected namespace(s).\nRepresents the total CPU cores that can be reclaimed.",
 		Query: `sum(` +
-			"\n" + `(floor(max_over_time(sum by (name, namespace) (acm_rs_vm:namespace:cpu_request{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace"})[$days:] @ end())-` +
-			"\n" + `max_over_time(sum by (name, namespace) (acm_rs_vm:namespace:cpu_recommendation{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace"})[$days:] @ end())) > 0)` +
-			"\n" + `and on (name, namespace) ` + runningVMFilterAtEnd +
+			"\n" + `(floor(sum by (name, namespace) (max_over_time(acm_rs_vm:namespace:cpu_request{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace"}[$days]))-` +
+			"\n" + `sum by (name, namespace) (max_over_time(acm_rs_vm:namespace:cpu_recommendation{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace"}[$days]))) > 0)` +
+			"\n" + `and on (name, namespace) ` + runningVMFilter +
 			"\n" + `)`,
 		Unit:       &dashboards.DecimalUnit,
 		Decimals:   0,
@@ -93,14 +88,15 @@ func VMTotalCPUOverestimationPanel(datasourceName string) panelgroup.Option {
 	})
 }
 
+// VMTotalCPUUnderestimationPanel renders additional CPU cores needed across running VMs (#620).
 func VMTotalCPUUnderestimationPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "Total CPU Underestimation",
 		Description: "Total number of underestimated CPU cores across all VMs in the selected namespace(s).\nRepresents the total additional CPU cores needed.",
 		Query: `sum(` +
-			"\n" + `(floor(max_over_time(sum by (name, namespace) (acm_rs_vm:namespace:cpu_request{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace"})[$days:] @ end())-` +
-			"\n" + `max_over_time(sum by (name, namespace) (acm_rs_vm:namespace:cpu_recommendation{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace"})[$days:] @ end())) < 0) * (-1)` +
-			"\n" + `and on (name, namespace) ` + runningVMFilterAtEnd +
+			"\n" + `(floor(sum by (name, namespace) (max_over_time(acm_rs_vm:namespace:cpu_request{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace"}[$days]))-` +
+			"\n" + `sum by (name, namespace) (max_over_time(acm_rs_vm:namespace:cpu_recommendation{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace"}[$days]))) < 0) * (-1)` +
+			"\n" + `and on (name, namespace) ` + runningVMFilter +
 			"\n" + `)`,
 		Unit:       &dashboards.DecimalUnit,
 		Decimals:   0,
@@ -109,14 +105,15 @@ func VMTotalCPUUnderestimationPanel(datasourceName string) panelgroup.Option {
 	})
 }
 
+// VMTotalMemOverestimationPanel renders reclaimable memory across running VMs (#620).
 func VMTotalMemOverestimationPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "Total Memory Overestimation",
 		Description: "Total overestimated memory across all VMs in the selected namespace(s).\nRepresents the total memory that can be reclaimed.",
 		Query: `(sum(` +
-			"\n" + `(floor((max_over_time(sum by (name, namespace) (acm_rs_vm:namespace:memory_request{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace"})[$days:] @ end()) / 1073741824)-` +
-			"\n" + `(max_over_time(sum by (name, namespace) (acm_rs_vm:namespace:memory_recommendation{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace"})[$days:] @ end()) / 1073741824)) > 0)` +
-			"\n" + `and on (name, namespace) ` + runningVMFilterAtEnd +
+			"\n" + `(floor((sum by (name, namespace) (max_over_time(acm_rs_vm:namespace:memory_request{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace"}[$days])) / 1073741824)-` +
+			"\n" + `(sum by (name, namespace) (max_over_time(acm_rs_vm:namespace:memory_recommendation{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace"}[$days])) / 1073741824)) > 0)` +
+			"\n" + `and on (name, namespace) ` + runningVMFilter +
 			"\n" + `)) * 1073741824`,
 		Unit:       &dashboards.BytesUnit,
 		Decimals:   2,
@@ -125,14 +122,15 @@ func VMTotalMemOverestimationPanel(datasourceName string) panelgroup.Option {
 	})
 }
 
+// VMTotalMemUnderestimationPanel renders additional memory needed across running VMs (#620).
 func VMTotalMemUnderestimationPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "Total Memory Underestimation",
 		Description: "Total underestimated memory across all VMs in the selected namespace(s).\nRepresents the total additional memory needed.",
 		Query: `(sum(` +
-			"\n" + `(floor((max_over_time(sum by (name, namespace) (acm_rs_vm:namespace:memory_request{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace"})[$days:] @ end()) / 1073741824)-` +
-			"\n" + `(max_over_time(sum by (name, namespace) (acm_rs_vm:namespace:memory_recommendation{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace"})[$days:] @ end()) / 1073741824)) < 0) * (-1)` +
-			"\n" + `and on (name, namespace) ` + runningVMFilterAtEnd +
+			"\n" + `(floor((sum by (name, namespace) (max_over_time(acm_rs_vm:namespace:memory_request{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace"}[$days])) / 1073741824)-` +
+			"\n" + `(sum by (name, namespace) (max_over_time(acm_rs_vm:namespace:memory_recommendation{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace"}[$days])) / 1073741824)) < 0) * (-1)` +
+			"\n" + `and on (name, namespace) ` + runningVMFilter +
 			"\n" + `)) * 1073741824`,
 		Unit:       &dashboards.BytesUnit,
 		Decimals:   2,
@@ -401,7 +399,7 @@ func VMCPUOverestimationStatPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "CPU Overestimation",
 		Description: "Overestimated CPU Cores for the selected VM.\n- CPU cores you can save that are not being utilized.\n- A negative value indicates underestimation.",
-		Query:       `max by (cluster, profile, namespace, name)(floor(max_over_time(acm_rs_vm:namespace:cpu_request{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace", name=~"$vm"}[$days:])-` + "\n" + `max_over_time(acm_rs_vm:namespace:cpu_recommendation{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace", name=~"$vm"}[$days:])))`,
+		Query:       `max by (cluster, profile, namespace, name)(floor(max_over_time(acm_rs_vm:namespace:cpu_request{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace", name=~"$vm"}[$days])-` + "\n" + `max_over_time(acm_rs_vm:namespace:cpu_recommendation{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace", name=~"$vm"}[$days])))`,
 		Unit:        &dashboards.DecimalUnit,
 		Decimals:    0,
 		FontSize:    40,
@@ -413,7 +411,7 @@ func VMCPUUsageStatPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "CPU Usage",
 		Description: "Actual CPU cores consumed by the selected VM over the aggregation period.\nBased on max_over_time of the CPU usage metric.",
-		Query:       `max by (cluster, profile, namespace, name)(max_over_time(acm_rs_vm:namespace:cpu_usage{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace", name=~"$vm"}[$days:]))`,
+		Query:       `max by (cluster, profile, namespace, name)(max_over_time(acm_rs_vm:namespace:cpu_usage{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace", name=~"$vm"}[$days]))`,
 		Unit:        &dashboards.DecimalUnit,
 		Decimals:    0,
 		FontSize:    40,
@@ -425,7 +423,7 @@ func VMCPURequestStatPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "CPU Request",
 		Description: "CPU cores requested (allocated) for the selected VM.\nThis is the resource request configured for the VM.",
-		Query:       `max by (cluster, profile, namespace, name)(max_over_time(acm_rs_vm:namespace:cpu_request{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace", name=~"$vm"}[$days:]))`,
+		Query:       `max by (cluster, profile, namespace, name)(max_over_time(acm_rs_vm:namespace:cpu_request{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace", name=~"$vm"}[$days]))`,
 		Unit:        &dashboards.DecimalUnit,
 		Decimals:    0,
 		FontSize:    40,
@@ -437,7 +435,7 @@ func VMCPUUtilizationStatPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "CPU Utilization",
 		Description: "CPU utilization ratio for the selected VM.\nCalculated as CPU Usage / CPU Request.",
-		Query:       `max by (cluster, profile, namespace, name)(max_over_time(acm_rs_vm:namespace:cpu_usage{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace", name=~"$vm"}[$days:]) / max_over_time(acm_rs_vm:namespace:cpu_request{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace", name=~"$vm"}[$days:]))`,
+		Query:       `max by (cluster, profile, namespace, name)(max_over_time(acm_rs_vm:namespace:cpu_usage{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace", name=~"$vm"}[$days]) / max_over_time(acm_rs_vm:namespace:cpu_request{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace", name=~"$vm"}[$days]))`,
 		Unit:        &dashboards.PercentDecimalUnit,
 		Decimals:    0,
 		FontSize:    40,
@@ -480,7 +478,7 @@ func VMMemoryOverestimationStatPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "Memory Overestimation",
 		Description: "Overestimated Memory for the selected VM.\n- Memory you can save that is not being utilized.\n- A negative value indicates underestimation.",
-		Query:       `max by (cluster, profile, namespace, name)((floor((max_over_time(acm_rs_vm:namespace:memory_request{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace", name=~"$vm"}[$days:])/ 1073741824) -` + "\n" + `(max_over_time(acm_rs_vm:namespace:memory_recommendation{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace", name=~"$vm"}[$days:])/ 1073741824))) * 1073741824)`,
+		Query:       `max by (cluster, profile, namespace, name)((floor((max_over_time(acm_rs_vm:namespace:memory_request{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace", name=~"$vm"}[$days])/ 1073741824) -` + "\n" + `(max_over_time(acm_rs_vm:namespace:memory_recommendation{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace", name=~"$vm"}[$days])/ 1073741824))) * 1073741824)`,
 		Unit:        &dashboards.BytesUnit,
 		FontSize:    40,
 		Thresholds:  memOverestDetailThreshold,
@@ -491,7 +489,7 @@ func VMMemoryUsageStatPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "Memory Usage",
 		Description: "Actual memory consumed by the selected VM over the aggregation period.\nBased on max_over_time of the memory usage metric.",
-		Query:       `max by (cluster, profile, namespace, name)((max_over_time(acm_rs_vm:namespace:memory_usage{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace", name=~"$vm"}[$days:])/ 1073741824) * 1073741824)`,
+		Query:       `max by (cluster, profile, namespace, name)((max_over_time(acm_rs_vm:namespace:memory_usage{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace", name=~"$vm"}[$days])/ 1073741824) * 1073741824)`,
 		Unit:        &dashboards.BytesUnit,
 		FontSize:    40,
 		Thresholds:  detailGrayThreshold,
@@ -502,7 +500,7 @@ func VMMemoryRequestStatPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "Memory Request",
 		Description: "Memory requested (allocated) for the selected VM.\nThis is the resource request configured for the VM.",
-		Query:       `max by (cluster, profile, namespace, name)((max_over_time(acm_rs_vm:namespace:memory_request{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace", name=~"$vm"}[$days:])/ 1073741824) * 1073741824)`,
+		Query:       `max by (cluster, profile, namespace, name)((max_over_time(acm_rs_vm:namespace:memory_request{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace", name=~"$vm"}[$days])/ 1073741824) * 1073741824)`,
 		Unit:        &dashboards.BytesUnit,
 		FontSize:    40,
 		Thresholds:  detailGrayThreshold,
@@ -513,7 +511,7 @@ func VMMemoryUtilizationStatPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "Memory Utilization",
 		Description: "Memory utilization ratio for the selected VM.\nCalculated as Memory Usage / Memory Request.",
-		Query:       `max by (cluster, profile, namespace, name)(max_over_time(acm_rs_vm:namespace:memory_usage{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace", name=~"$vm"}[$days:]) / max_over_time(acm_rs_vm:namespace:memory_request{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace", name=~"$vm"}[$days:]))`,
+		Query:       `max by (cluster, profile, namespace, name)(max_over_time(acm_rs_vm:namespace:memory_usage{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace", name=~"$vm"}[$days]) / max_over_time(acm_rs_vm:namespace:memory_request{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace", name=~"$vm"}[$days]))`,
 		Unit:        &dashboards.PercentDecimalUnit,
 		FontSize:    40,
 		Thresholds:  detailPercentThreshold,
@@ -557,7 +555,7 @@ func VMCPUUnderestimationStatPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "CPU Underestimation",
 		Description: "Underestimated CPU Cores for the selected VM.\n- CPU cores that need more resources.\n- A negative value indicates overestimation.",
-		Query:       `max by (cluster, profile, namespace, name)(floor(max_over_time(acm_rs_vm:namespace:cpu_request{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace", name=~"$vm"}[$days:])-` + "\n" + `max_over_time(acm_rs_vm:namespace:cpu_recommendation{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace", name=~"$vm"}[$days:]))* (-1))`,
+		Query:       `max by (cluster, profile, namespace, name)(floor(max_over_time(acm_rs_vm:namespace:cpu_request{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace", name=~"$vm"}[$days])-` + "\n" + `max_over_time(acm_rs_vm:namespace:cpu_recommendation{cluster="$cluster", profile="$cpu_profile", namespace=~"$namespace", name=~"$vm"}[$days]))* (-1))`,
 		Unit:        &dashboards.DecimalUnit,
 		Decimals:    0,
 		FontSize:    40,
@@ -569,7 +567,7 @@ func VMMemoryUnderestimationStatPanel(datasourceName string) panelgroup.Option {
 	return BuildStatPanel(datasourceName, StatPanelConfig{
 		Title:       "Memory Underestimation",
 		Description: "Underestimated Memory for the selected VM.\n- Memory that needs more resources.\n- A negative value indicates overestimation.",
-		Query:       `max by (cluster, profile, namespace, name)((floor((max_over_time(acm_rs_vm:namespace:memory_request{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace", name=~"$vm"}[$days:])/ 1073741824) -` + "\n" + `(max_over_time(acm_rs_vm:namespace:memory_recommendation{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace", name=~"$vm"}[$days:])/ 1073741824))* (-1)) * 1073741824)`,
+		Query:       `max by (cluster, profile, namespace, name)((floor((max_over_time(acm_rs_vm:namespace:memory_request{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace", name=~"$vm"}[$days])/ 1073741824) -` + "\n" + `(max_over_time(acm_rs_vm:namespace:memory_recommendation{cluster="$cluster", profile="$memory_profile", namespace=~"$namespace", name=~"$vm"}[$days])/ 1073741824))* (-1)) * 1073741824)`,
 		Unit:        &dashboards.BytesUnit,
 		FontSize:    40,
 		Thresholds:  memUnderestDetailThreshold,

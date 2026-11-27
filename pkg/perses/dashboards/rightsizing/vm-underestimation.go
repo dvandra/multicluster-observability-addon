@@ -77,7 +77,7 @@ func BuildVMUnderestimation(project string, datasource string, clusterLabelName 
 		dashboard.AddVariable("days",
 			listVar.List(
 				staticListVar.StaticList(
-					staticListVar.Values("1d", "2d", "5d", "10d", "15d", "30d", "60d", "90d"),
+					staticListVar.Values("1d", "2d", "5d", "10d", "15d", "30d", "60d", "90d", "120d", "150d", "180d"),
 				),
 				listVar.DisplayName("Aggregation"),
 				listVar.DefaultValue("5d"),

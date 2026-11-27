@@ -126,7 +126,7 @@ func BuildWorkloadRightSizing(project string, datasource string, clusterLabelNam
 		dashboard.AddVariable("days",
 			listVar.List(
 				staticListVar.StaticList(
-					staticListVar.Values("1d", "2d", "5d", "10d", "30d", "60d", "90d"),
+					staticListVar.Values("1d", "2d", "5d", "10d", "30d", "60d", "90d", "120d", "150d", "180d"),
 				),
 				listVar.DisplayName("Days"),
 				listVar.DefaultValue("10d"),

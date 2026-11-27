@@ -52,12 +52,15 @@ func podDataLink(project, title string) *DataLink {
 		"/monitoring/v2/dashboards/view?dashboard=acm-rs-pod-detail&project=%s&var-cluster=$cluster&var-namespace=${__data.fields[\"namespace\"]}&var-pod=${__data.fields[\"pod\"]}&var-days=$days&var-cpu_profile=$cpu_profile&var-memory_profile=$memory_profile&start=$__range", project)}
 }
 
-// wlStatWindow builds a cluster-level subquery for overview stat panels.
-// Stats sum across all workloads/pods in the cluster, so a subquery is needed.
-// BuildStatPanel forces instant queries; @ end() keeps the lookback anchored if a
-// runtime still falls back to range mode (see runningVMFilterAtEnd in vm-panels.go).
+// wlStatWindow rolls a metric up for an overview stat.
+// sum(max_over_time) is one TSDB scan of the stored samples over [$days].
+// instant evaluates that scan once at the dashboard end, so the selector is not
+// pinned with @ end(). The old max_over_time(sum(...)[$days:]) subquery was
+// re-executed at every StatChart step and returned 504s at 120d/180d.
+// For a single series this matches the previous peak-of-sum; with many series
+// it is the sum of each series' window maximum (the table column total).
 func wlStatWindow(metric, selector string) string {
-	return fmt.Sprintf(`max_over_time(sum by (cluster)(%s{%s})[$days:] @ end())`, metric, selector)
+	return fmt.Sprintf(`sum(max_over_time(%s{%s}[$days]))`, metric, selector)
 }
 
 // wlTable builds a per-entity range-vector query for table cells.

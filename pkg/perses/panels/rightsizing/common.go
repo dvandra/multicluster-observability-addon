@@ -28,18 +28,9 @@ type StatPanelConfig struct {
 	Thresholds  *commonSdk.Thresholds
 }
 
-// instantQuerySpec extends PrometheusTimeSeriesQuery with instant:true so StatChart
-// panels call /api/v1/query once instead of query_range across hundreds of steps.
-// The pinned SDK (prometheus plugin v0.57.1) does not expose Instant yet; newer
-// Perses/COO plugins honor this field as a per-query override of the panel mode.
-type instantQuerySpec struct {
-	query.PluginSpec
-	Instant bool `json:"instant"`
-}
-
-// BuildStatPanel creates a stat panel with the given configuration.
-// Queries are forced to instant mode so max_over_time(...[$days:]) expressions
-// evaluate once at the dashboard range end (matching Grafana and Table panels).
+// BuildStatPanel creates a rightsizing StatChart that evaluates once at the dashboard end.
+// Queries must be range-vector lookbacks (max_over_time(m[$days])), not [$days:]
+// subqueries. instant: true sends one /api/v1/query at the dashboard end, so @ end() is omitted.
 func BuildStatPanel(datasourceName string, cfg StatPanelConfig) panelgroup.Option {
 	opts := []statPanel.Option{
 		statPanel.Calculation("last-number"),
@@ -59,7 +50,8 @@ func BuildStatPanel(datasourceName string, cfg StatPanelConfig) panelgroup.Optio
 	)
 }
 
-// instantPromQL builds a PrometheusTimeSeriesQuery that forces instant evaluation.
+// instantPromQL builds a PrometheusTimeSeriesQuery with instant set so Perses calls
+// /api/v1/query once at the dashboard end. minStep is omitted; it only applies to query_range.
 func instantPromQL(expr, datasourceName string) sdkquery.Option {
 	base := query.PromQL(expr, dashboards.AddQueryDataSource(datasourceName))
 	if base.Error != nil {
@@ -70,15 +62,14 @@ func instantPromQL(expr, datasourceName string) sdkquery.Option {
 		base.Error = err
 		return base
 	}
-	var spec query.PluginSpec
+	var spec map[string]any
 	if err := json.Unmarshal(raw, &spec); err != nil {
 		base.Error = err
 		return base
 	}
-	base.Plugin.Spec = instantQuerySpec{
-		PluginSpec: spec,
-		Instant:    true,
-	}
+	spec["instant"] = true
+	delete(spec, "minStep")
+	base.Plugin.Spec = spec
 	return base
 }
 

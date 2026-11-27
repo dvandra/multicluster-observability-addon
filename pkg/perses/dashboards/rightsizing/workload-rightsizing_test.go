@@ -49,7 +49,7 @@ func TestBuildWorkloadRightSizing(t *testing.T) {
 		assert.Contains(t, specStr, "profile=")
 	})
 
-	t.Run("stat panels force instant queries; bar charts stay range", func(t *testing.T) {
+	t.Run("stat panels are instant; bar charts stay range", func(t *testing.T) {
 		statInstant := 0
 		for name, p := range spec.Panels {
 			for i, q := range p.Spec.Queries {
@@ -57,15 +57,22 @@ func TestBuildWorkloadRightSizing(t *testing.T) {
 				require.NoError(t, err)
 				var ps struct {
 					Query   string `json:"query"`
-					Instant bool   `json:"instant"`
+					Instant *bool  `json:"instant,omitempty"`
+					MinStep string `json:"minStep"`
 				}
 				require.NoError(t, json.Unmarshal(raw, &ps))
 				switch p.Spec.Plugin.Kind {
 				case "StatChart":
 					statInstant++
-					assert.True(t, ps.Instant, "panel %s query %d must set instant:true", name, i)
+					require.NotNil(t, ps.Instant, "panel %s query %d must set instant", name, i)
+					assert.True(t, *ps.Instant, "panel %s query %d must run once via /api/v1/query", name, i)
+					assert.Empty(t, ps.MinStep, "panel %s query %d must not set minStep on an instant query", name, i)
+					assert.NotContains(t, ps.Query, "[$days:]", "panel %s query %d must not use a subquery", name, i)
+					assert.Contains(t, ps.Query, "[$days]", "panel %s query %d: lookback must stay a range scan", name, i)
+					assert.NotContains(t, ps.Query, "@ end()", "panel %s query %d: instant already evaluates at the dashboard end", name, i)
 				case "BarChart":
-					assert.False(t, ps.Instant, "panel %s query %d must remain a range query", name, i)
+					assert.Nil(t, ps.Instant, "panel %s query %d must remain a range query", name, i)
+					assert.Empty(t, ps.MinStep, "panel %s query %d must keep its calculated step", name, i)
 				}
 			}
 		}

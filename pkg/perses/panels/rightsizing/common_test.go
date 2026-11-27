@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestInstantPromQLForcesInstantFlag verifies StatChart queries request instant mode.
+// TestInstantPromQLForcesInstantFlag verifies StatChart queries set instant and omit minStep.
 func TestInstantPromQLForcesInstantFlag(t *testing.T) {
 	opt := instantPromQL(`max_over_time(up[10d:])`, "PrometheusDemo")
 	require.NoError(t, opt.Error)
@@ -22,9 +22,12 @@ func TestInstantPromQLForcesInstantFlag(t *testing.T) {
 
 	var spec struct {
 		Query   string `json:"query"`
-		Instant bool   `json:"instant"`
+		Instant *bool  `json:"instant,omitempty"`
+		MinStep string `json:"minStep"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &spec))
 	assert.Equal(t, `max_over_time(up[10d:])`, spec.Query)
-	assert.True(t, spec.Instant, "stat queries must set instant:true to avoid query_range fan-out")
+	require.NotNil(t, spec.Instant)
+	assert.True(t, *spec.Instant, "Perses 0.55 must run the stat query once via /api/v1/query")
+	assert.Empty(t, spec.MinStep, "minStep only applies to query_range")
 }
