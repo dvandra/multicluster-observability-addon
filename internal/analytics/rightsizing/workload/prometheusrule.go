@@ -64,6 +64,13 @@ func generatePrometheusRule(configData rightsizing.RSConfigMapData, level string
 	}, nil
 }
 
+// PodWorkloadRelabelExpr maps pods to owning workloads. GPU rules record the
+// same expression under their own metric so GPU right-sizing does not depend
+// on the workload or pod PrometheusRules being enabled.
+func PodWorkloadRelabelExpr(nsFilter string) string {
+	return podWorkloadRelabelExpr(nsFilter)
+}
+
 // podWorkloadRelabelExpr maps pods to their owning workloads, handling
 // Deployments (via ReplicaSets), StatefulSets, DaemonSets, CronJobs (via Jobs),
 // standalone Jobs, standalone ReplicaSets, and ReplicationControllers. Pods with

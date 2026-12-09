@@ -171,6 +171,7 @@ var allDashboardNames = []string{
 	"acm-rightsizing-openshift-virtualization",
 	"acm-rightsizing-vm-overestimation",
 	"acm-rightsizing-vm-underestimation",
+	"acm-rs-gpu-utilization",
 	"acm-rs-namespace-overview",
 	"acm-rs-pod-detail",
 	"acm-rs-pod-overview",

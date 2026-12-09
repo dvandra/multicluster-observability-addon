@@ -28,6 +28,7 @@ const (
 	KeyPlatformVirtualizationRightSizing = "platformVirtualizationRightSizing"
 	KeyPlatformWorkloadRightSizing       = "platformWorkloadRightSizing"
 	KeyPlatformPodRightSizing            = "platformPodRightSizing"
+	KeyPlatformGPURightSizing            = "platformGPURightSizing"
 	KeyRightSizingDelegated              = "rightSizingDelegated"
 	KeyMetricsHubHostname                = "metricsHubHostname"
 	KeyNodeExporterHostPort              = "nodeExporterHostPort"
@@ -106,6 +107,9 @@ type RightSizingOptions struct {
 	VirtualizationEnabled bool
 	WorkloadEnabled       bool
 	PodEnabled            bool
+	// GPUEnabled is opt-in. Omitted ADC keys stay disabled so existing hubs
+	// do not start GPU recording rules until the MCO CR turns the feature on.
+	GPUEnabled bool
 }
 
 type AnalyticsOptions struct {
@@ -377,6 +381,9 @@ func BuildOptions(addOnDeployment *addonapiv1beta1.AddOnDeploymentConfig) (Optio
 		case KeyPlatformPodRightSizing:
 			opts.Platform.Enabled = true
 			opts.Platform.AnalyticsOptions.RightSizing.PodEnabled = keyvalue.Value == "enabled"
+		case KeyPlatformGPURightSizing:
+			opts.Platform.Enabled = true
+			opts.Platform.AnalyticsOptions.RightSizing.GPUEnabled = keyvalue.Value == "enabled"
 		// User Workload Observability Options
 		case KeyUserWorkloadMetricsCollection:
 			if keyvalue.Value == string(PrometheusAgentV1alpha1) {
@@ -419,8 +426,8 @@ func BuildOptions(addOnDeployment *addonapiv1beta1.AddOnDeploymentConfig) (Optio
 	// - MCO mode: all keys set to "disabled" (MCO manages RS via Policy)
 	// - MCOA mode: keys set to "enabled"/"disabled" based on MCO CR spec
 	//
-	// Workload and pod right-sizing are opt-in: they stay disabled until MCO
-	// writes their keys as "enabled".
+	// Workload, pod, and GPU right-sizing are opt-in: they stay disabled until MCO
+	// writes their keys as "enabled". GPU does not inherit the namespace switch.
 	if !nsRSExplicitlySet {
 		opts.Platform.Enabled = true
 		opts.Platform.AnalyticsOptions.RightSizing.NamespaceEnabled = true

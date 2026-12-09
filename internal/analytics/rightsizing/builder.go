@@ -189,3 +189,10 @@ func GetDefaultWorkloadConfigData() map[string]string {
 		"placementConfiguration": FormatYAML(placement),
 	}
 }
+
+// GetDefaultGPUConfigData returns default config data for GPU right-sizing.
+// GPU workloads are not limited to the namespace exclusion list used by
+// namespace right-sizing, so this shares the workload default.
+func GetDefaultGPUConfigData() map[string]string {
+	return GetDefaultWorkloadConfigData()
+}

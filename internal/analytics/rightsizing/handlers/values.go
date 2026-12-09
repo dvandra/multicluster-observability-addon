@@ -15,6 +15,7 @@ type RightSizingValues struct {
 	VirtualizationRightSizing *ComponentValues   `json:"virtRightSizing,omitempty"`
 	WorkloadRightSizing       *ComponentValues   `json:"workloadRightSizing,omitempty"`
 	PodRightSizing            *ComponentValues   `json:"podRightSizing,omitempty"`
+	GPURightSizing            *ComponentValues   `json:"gpuRightSizing,omitempty"`
 	ScrapeConfig              *ScrapeConfigValue `json:"scrapeConfig,omitempty"`
 }
 
@@ -40,7 +41,7 @@ type PrometheusRuleValue struct {
 
 // BuildValues builds the helm values from the right-sizing options
 func BuildValues(opts Options) (*RightSizingValues, error) {
-	if !opts.NamespaceRightSizing.Enabled && !opts.VirtualizationRightSizing.Enabled && !opts.WorkloadRightSizing.Enabled && !opts.PodRightSizing.Enabled {
+	if !opts.NamespaceRightSizing.Enabled && !opts.VirtualizationRightSizing.Enabled && !opts.WorkloadRightSizing.Enabled && !opts.PodRightSizing.Enabled && !opts.GPURightSizing.Enabled {
 		return nil, nil
 	}
 
@@ -88,6 +89,7 @@ func BuildValues(opts Options) (*RightSizingValues, error) {
 	}{
 		{&opts.WorkloadRightSizing, &ret.WorkloadRightSizing},
 		{&opts.PodRightSizing, &ret.PodRightSizing},
+		{&opts.GPURightSizing, &ret.GPURightSizing},
 	} {
 		if !item.component.Enabled {
 			continue

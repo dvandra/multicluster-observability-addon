@@ -85,7 +85,7 @@ func TestSeparateRulesKeepOwnerlessPodsAndWorkloadIdentity(t *testing.T) {
 	assert.Contains(t, podExpr, "kube_pod_info")
 	assert.Contains(t, podExpr, "unless on (namespace, pod) kube_pod_owner")
 	assert.Equal(t, "acm_rs:pod:info", podRule.Spec.Groups[0].Rules[0].Record)
-	assert.Contains(t, rightsizing.GenerateScrapeConfigForFeatures(false, false, false, true).Spec.Params["match[]"], `{__name__="acm_rs:pod:info"}`)
+	assert.Contains(t, rightsizing.GenerateScrapeConfigForFeatures(false, false, false, true, false).Spec.Params["match[]"], `{__name__="acm_rs:pod:info"}`)
 	workloadExpr := workloadRule.Spec.Groups[0].Rules[1].Expr.String()
 	assert.Contains(t, workloadExpr, `workload=~".+"`)
 }

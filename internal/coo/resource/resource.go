@@ -98,7 +98,8 @@ func EvaluateHubStackFeatures(opts addon.Options) HubStackFeatures {
 			(opts.Platform.AnalyticsOptions.RightSizing.NamespaceEnabled ||
 				opts.Platform.AnalyticsOptions.RightSizing.VirtualizationEnabled ||
 				opts.Platform.AnalyticsOptions.RightSizing.WorkloadEnabled ||
-				opts.Platform.AnalyticsOptions.RightSizing.PodEnabled))
+				opts.Platform.AnalyticsOptions.RightSizing.PodEnabled ||
+				opts.Platform.AnalyticsOptions.RightSizing.GPUEnabled))
 
 	persesEnabled := hasDashboards || hasAnalyticsDashboards
 
@@ -655,6 +656,7 @@ func allPossibleDashboardNames() map[string]struct{} {
 			buildVMRSPersesDashboards,
 			buildWorkloadRSPersesDashboards(true),
 			buildPodRSPersesDashboards,
+			buildGPURSPersesDashboards,
 			buildVirtualizationPersesDashboards,
 		}
 
@@ -702,6 +704,9 @@ func (r *HubResourceReconciler) buildDesiredDashboards(hasCardinalityRules, inci
 		}
 		if r.Opts.Platform.AnalyticsOptions.RightSizing.PodEnabled {
 			dashboards = r.appendDashboards(dashboards, "pod-rightsizing", buildPodRSPersesDashboards)
+		}
+		if r.Opts.Platform.AnalyticsOptions.RightSizing.GPUEnabled {
+			dashboards = r.appendDashboards(dashboards, "gpu-rightsizing", buildGPURSPersesDashboards)
 		}
 	}
 
@@ -898,6 +903,13 @@ func buildWorkloadRSPersesDashboards(includePods bool) func() ([]persesv1.Perses
 			detail,
 		}, dsThanos, addoncfg.AnalyticsNamespace)
 	}
+}
+
+// buildGPURSPersesDashboards builds the GPU utilization right-sizing dashboard.
+func buildGPURSPersesDashboards() ([]persesv1.PersesDashboard, error) {
+	return buildFromBuilders([]dashboardBuilderFunc{
+		rsperses.BuildGPUUtilization,
+	}, dsThanos, addoncfg.AnalyticsNamespace)
 }
 
 // buildPodRSPersesDashboards builds the pod overview and detail right-sizing dashboards.

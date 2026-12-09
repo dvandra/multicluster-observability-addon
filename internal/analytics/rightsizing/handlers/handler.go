@@ -14,6 +14,7 @@ import (
 	"github.com/stolostron/multicluster-observability-addon/internal/addon/common"
 	addoncfg "github.com/stolostron/multicluster-observability-addon/internal/addon/config"
 	"github.com/stolostron/multicluster-observability-addon/internal/analytics/rightsizing"
+	rsgpu "github.com/stolostron/multicluster-observability-addon/internal/analytics/rightsizing/gpu"
 	rsnamespace "github.com/stolostron/multicluster-observability-addon/internal/analytics/rightsizing/namespace"
 	rsvirtualization "github.com/stolostron/multicluster-observability-addon/internal/analytics/rightsizing/virtualization"
 	rsworkload "github.com/stolostron/multicluster-observability-addon/internal/analytics/rightsizing/workload"
@@ -138,11 +139,13 @@ func (o *OptionsBuilder) Build(ctx context.Context, cluster *clusterv1.ManagedCl
 	virtualizationEnabled := opts.Platform.AnalyticsOptions.RightSizing.VirtualizationEnabled
 	workloadEnabled := opts.Platform.AnalyticsOptions.RightSizing.WorkloadEnabled
 	podEnabled := opts.Platform.AnalyticsOptions.RightSizing.PodEnabled
+	gpuEnabled := opts.Platform.AnalyticsOptions.RightSizing.GPUEnabled
 
 	nsMatched := false
 	virtMatched := false
 	wlMatched := false
 	podMatched := false
+	gpuMatched := false
 
 	// Build namespace right-sizing options
 	if namespaceEnabled {
@@ -269,8 +272,38 @@ func (o *OptionsBuilder) Build(ctx context.Context, cluster *clusterv1.ManagedCl
 		}
 	}
 
+	if gpuEnabled {
+		if err := o.ensureGPUConfigMap(ctx); err != nil {
+			o.Logger.Error(err, "Failed to ensure GPU ConfigMap exists, continuing with defaults")
+		}
+		gpuConfigData, gpuErr := o.getConfigData(ctx, rightsizing.GPUConfigMapName)
+		if gpuErr != nil {
+			if apierrors.IsNotFound(gpuErr) {
+				gpuConfigData = rightsizing.RSConfigMapData{
+					PrometheusRuleConfig:   rightsizing.GetDefaultWorkloadPrometheusRuleConfig(),
+					PlacementConfiguration: rightsizing.GetDefaultRSPlacement(),
+				}
+			} else {
+				return ret, fmt.Errorf("failed to get GPU config: %w", gpuErr)
+			}
+		}
+		if reverted := o.validateAndSanitizeConfig(&gpuConfigData, rightsizing.GPUConfigMapName); reverted {
+			o.revertConfigMap(ctx, rightsizing.GPUConfigMapName, gpuConfigData)
+		}
+		if clusterMatchesPlacement(cluster, gpuConfigData.PlacementConfiguration) {
+			gpuOpts, gpuErr := o.buildGPUOptionsFromConfig(gpuConfigData)
+			if gpuErr != nil {
+				return ret, fmt.Errorf("failed to build GPU right-sizing options: %w", gpuErr)
+			}
+			ret.GPURightSizing = gpuOpts
+			gpuMatched = true
+		} else {
+			o.Logger.V(1).Info("Cluster not selected for GPU right-sizing", "cluster", cluster.Name)
+		}
+	}
+
 	if opts.Platform.Metrics.CollectionEnabled {
-		ret.ScrapeConfig = rightsizing.GenerateScrapeConfigForFeatures(nsMatched, virtMatched, wlMatched, podMatched)
+		ret.ScrapeConfig = rightsizing.GenerateScrapeConfigForFeatures(nsMatched, virtMatched, wlMatched, podMatched, gpuMatched)
 	}
 
 	return ret, nil
@@ -302,6 +335,17 @@ func (o *OptionsBuilder) buildWorkloadOptionsFromConfig(configData rightsizing.R
 	rule, err := rsworkload.GenerateWorkloadPrometheusRule(configData)
 	if err != nil {
 		return opts, fmt.Errorf("failed to generate workload PrometheusRule: %w", err)
+	}
+	opts.PrometheusRules = []*monitoringv1.PrometheusRule{&rule}
+	return opts, nil
+}
+
+// buildGPUOptionsFromConfig builds ComponentOptions for GPU right-sizing from ConfigMap data.
+func (o *OptionsBuilder) buildGPUOptionsFromConfig(configData rightsizing.RSConfigMapData) (ComponentOptions, error) {
+	opts := ComponentOptions{Enabled: true}
+	rule, err := rsgpu.GeneratePrometheusRule(configData)
+	if err != nil {
+		return opts, fmt.Errorf("failed to generate GPU PrometheusRule: %w", err)
 	}
 	opts.PrometheusRules = []*monitoringv1.PrometheusRule{&rule}
 	return opts, nil
@@ -515,6 +559,22 @@ func (o *OptionsBuilder) ensureWorkloadConfigMap(ctx context.Context) error {
 				"name", rightsizing.WorkloadConfigMapName,
 				"namespace", addoncfg.InstallNamespace)
 			return o.createDefaultConfigMap(ctx, rightsizing.WorkloadConfigMapName, rightsizing.GetDefaultWorkloadConfigData())
+		}
+		return err
+	}
+	return o.backfillAggregatorKeys(ctx, cm)
+}
+
+// ensureGPUConfigMap creates the GPU right-sizing ConfigMap with defaults
+// if missing, otherwise backfills aggregator keys on the existing ConfigMap.
+func (o *OptionsBuilder) ensureGPUConfigMap(ctx context.Context) error {
+	cm, err := common.GetConfigMap(ctx, o.Client, addoncfg.InstallNamespace, rightsizing.GPUConfigMapName)
+	if err != nil {
+		if apierrors.IsNotFound(err) {
+			o.Logger.Info("Creating GPU right-sizing ConfigMap with defaults",
+				"name", rightsizing.GPUConfigMapName,
+				"namespace", addoncfg.InstallNamespace)
+			return o.createDefaultConfigMap(ctx, rightsizing.GPUConfigMapName, rightsizing.GetDefaultGPUConfigData())
 		}
 		return err
 	}

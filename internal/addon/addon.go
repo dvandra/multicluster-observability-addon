@@ -744,8 +744,9 @@ func checkRightSizing(fields []agent.FieldResult, opts Options, isOpenShiftVendo
 		rightsizing.VirtualizationPrometheusRuleName: rs.VirtualizationEnabled,
 		rightsizing.WorkloadPrometheusRuleName:       rs.WorkloadEnabled,
 		rightsizing.PodPrometheusRuleName:            rs.PodEnabled,
+		rightsizing.GPUPrometheusRuleName:            rs.GPUEnabled,
 	}
-	if !rs.NamespaceEnabled && !rs.VirtualizationEnabled && !rs.WorkloadEnabled && !rs.PodEnabled {
+	if !rs.NamespaceEnabled && !rs.VirtualizationEnabled && !rs.WorkloadEnabled && !rs.PodEnabled && !rs.GPUEnabled {
 		return nil
 	}
 	if !isOpenShiftVendor {
