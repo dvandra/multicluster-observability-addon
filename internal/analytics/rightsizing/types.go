@@ -36,6 +36,11 @@ const (
 	PodPrometheusRuleName      = "acm-rs-pod-prometheus-rules"
 	PodConfigMapName           = "rs-pod-config"
 
+	// GPU right-sizing constants. GPU is opt-in and uses one ConfigMap and one
+	// PrometheusRule covering namespace, workload, pod, and cluster series.
+	GPUPrometheusRuleName = "acm-rs-gpu-prometheus-rules"
+	GPUConfigMapName      = "rs-gpu-config"
+
 	// Default evaluation intervals for PrometheusRule groups.
 	// EvaluationInterval controls how often the raw rolling-window groups are evaluated
 	// and the lookback window of the PromQL subqueries they contain (e.g. [5m:]).

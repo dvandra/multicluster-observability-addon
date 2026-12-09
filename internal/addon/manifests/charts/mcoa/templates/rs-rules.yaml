@@ -1,9 +1,9 @@
 {{- /*
   Right-sizing PrometheusRules for all levels (namespace, virtualization,
-  workload, and pod). Iterates over every component in a single loop so the
+  workload, pod, and GPU). Iterates over every component in a single loop so the
   PrometheusRule manifest is not duplicated per feature.
 */ -}}
-{{- range $component, $label := dict "namespaceRightSizing" "right-sizing-namespace" "virtRightSizing" "right-sizing-virtualization" "workloadRightSizing" "right-sizing-workload" "podRightSizing" "right-sizing-pod" }}
+{{- range $component, $label := dict "namespaceRightSizing" "right-sizing-namespace" "virtRightSizing" "right-sizing-virtualization" "workloadRightSizing" "right-sizing-workload" "podRightSizing" "right-sizing-pod" "gpuRightSizing" "right-sizing-gpu" }}
 {{- if and $.Values.rightSizing (index $.Values.rightSizing $component) (index (index $.Values.rightSizing $component) "enabled") }}
 {{- range $_, $rule := (index (index $.Values.rightSizing $component) "rules") }}
 apiVersion: monitoring.coreos.com/v1

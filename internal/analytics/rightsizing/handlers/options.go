@@ -11,6 +11,7 @@ type Options struct {
 	VirtualizationRightSizing ComponentOptions
 	WorkloadRightSizing       ComponentOptions
 	PodRightSizing            ComponentOptions
+	GPURightSizing            ComponentOptions
 	ScrapeConfig              *cooprometheusv1alpha1.ScrapeConfig
 }
 

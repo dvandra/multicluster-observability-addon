@@ -326,6 +326,7 @@ func TestAllDashboards_ProjectAndDatasourceThreading(t *testing.T) {
 		{"VMUnderestimation", BuildVMUnderestimation},
 		{"WorkloadRightSizing", BuildWorkloadRightSizing},
 		{"PodRightSizing", BuildPodRightSizing},
+		{"GPUUtilization", BuildGPUUtilization},
 		{"WorkloadDetail", BuildWorkloadDetail},
 		{"PodDetail", BuildPodDetail},
 	}
