@@ -10,82 +10,56 @@ import (
 	"github.com/perses/community-mixins/pkg/dashboards"
 	"github.com/perses/community-mixins/pkg/promql"
 	"github.com/perses/perses/go-sdk/dashboard"
-	panelgroup "github.com/perses/perses/go-sdk/panel-group"
 	listVar "github.com/perses/perses/go-sdk/variable/list-variable"
 	labelValuesVar "github.com/perses/plugins/prometheus/sdk/go/variable/label-values"
 	staticListVar "github.com/perses/plugins/staticlistvariable/sdk/go"
+	acmHelpers "github.com/stolostron/multicluster-observability-addon/pkg/perses/dashboards/acm"
 	panels "github.com/stolostron/multicluster-observability-addon/pkg/perses/panels/rightsizing"
 )
 
-func withGPUClusterStats(datasource string) dashboard.Option {
-	return dashboard.AddPanelGroup("Cluster Overview",
-		panelgroup.PanelsPerLine(3),
-		panelgroup.PanelHeight(4),
-		panels.GPUClusterRequestPanel(datasource),
-		panels.GPUClusterUsagePanel(datasource),
-		panels.GPUClusterRecommendationPanel(datasource),
-	)
+// gpuSectionGrid is the same arrangement as the workload right-sizing sections:
+// a stat row, a full-width trend, then the right-sizing table.
+func gpuSectionGrid() []acmHelpers.GridItem {
+	return []acmHelpers.GridItem{
+		{X: 0, Y: 0, W: 6, H: 4},
+		{X: 6, Y: 0, W: 6, H: 4},
+		{X: 12, Y: 0, W: 6, H: 4},
+		{X: 18, Y: 0, W: 6, H: 4},
+		{X: 0, Y: 4, W: 24, H: 16},
+		{X: 0, Y: 20, W: 24, H: 10},
+	}
 }
 
-func withGPUNamespaceStats(datasource string) dashboard.Option {
-	return dashboard.AddPanelGroup("Namespace Overview",
-		panelgroup.PanelsPerLine(3),
-		panelgroup.PanelHeight(4),
-		panels.GPUNamespaceRequestPanel(datasource),
-		panels.GPUNamespaceUsagePanel(datasource),
+func withGPUNamespaceSection(datasource string) dashboard.Option {
+	return acmHelpers.AddCustomPanelGroup("GPU",
+		gpuSectionGrid(),
 		panels.GPUNamespaceRecommendationPanel(datasource),
-	)
-}
-
-func withGPUNamespaceDetails(datasource string) dashboard.Option {
-	return dashboard.AddPanelGroup("Namespace Details",
-		panelgroup.PanelsPerLine(3),
-		panelgroup.PanelHeight(4),
-		panels.GPUNamespaceMemoryUsedPanel(datasource),
-		panels.GPUNamespaceMemoryTotalPanel(datasource),
+		panels.GPUNamespaceUsagePanel(datasource),
+		panels.GPUNamespaceRequestPanel(datasource),
 		panels.GPUNamespacePowerPanel(datasource),
+		panels.GPUTopNamespacesPanel(datasource),
+		panels.GPUNamespaceTablePanel(datasource),
 	)
 }
 
-func withGPUTimeSeries(datasource string) dashboard.Option {
-	return dashboard.AddPanelGroup("GPU Trends",
-		panelgroup.PanelsPerLine(2),
-		panelgroup.PanelHeight(10),
-		panels.GPUNamespaceUtilizationTSPanel(datasource),
-		panels.GPUNamespaceMemoryTSPanel(datasource),
+func withGPUWorkloadSection(datasource string) dashboard.Option {
+	return acmHelpers.AddCustomPanelGroup("Workloads",
+		gpuSectionGrid(),
+		panels.GPUWorkloadRecommendationPanel(datasource),
+		panels.GPUWorkloadUsagePanel(datasource),
+		panels.GPUWorkloadRequestPanel(datasource),
+		panels.GPUWorkloadMemoryPanel(datasource),
+		panels.GPUTopWorkloadsPanel(datasource),
+		panels.GPUWorkloadTablePanel(datasource),
 	)
 }
 
-func withGPUTopK(datasource string) dashboard.Option {
-	return dashboard.AddPanelGroup("Top Consumers",
-		panelgroup.PanelsPerLine(2),
-		panelgroup.PanelHeight(10),
-		panels.GPUTopKNamespacesByUsagePanel(datasource),
-		panels.GPUTopKWorkloadsByUsagePanel(datasource),
-	)
-}
-
-func withGPUNamespaceTable(datasource string) dashboard.Option {
-	return dashboard.AddPanelGroup("",
-		panelgroup.PanelsPerLine(1),
-		panelgroup.PanelHeight(10),
-		panels.GPUNamespaceOverviewTable(datasource),
-	)
-}
-
-func withGPUWorkloadTable(datasource string) dashboard.Option {
-	return dashboard.AddPanelGroup("",
-		panelgroup.PanelsPerLine(1),
-		panelgroup.PanelHeight(10),
-		panels.GPUWorkloadOverviewTable(datasource),
-	)
-}
-
-// BuildGPUUtilization creates the GPU utilization right-sizing dashboard
+// BuildGPUUtilization creates the GPU right-sizing dashboard. It is registered
+// on the hub only when GPU right-sizing is enabled.
 func BuildGPUUtilization(project string, datasource string, clusterLabelName string) (dashboard.Builder, error) {
 	return dashboard.New("acm-rs-gpu-utilization",
 		dashboard.ProjectName(project),
-		dashboard.Name("ACM GPU Right-Sizing"),
+		dashboard.Name("ACM Right-Sizing GPU"),
 		dashboard.Duration(time.Hour*24*7),
 
 		dashboard.AddVariable("cluster",
@@ -134,12 +108,24 @@ func BuildGPUUtilization(project string, datasource string, clusterLabelName str
 			),
 		),
 
-		withGPUClusterStats(datasource),
-		withGPUNamespaceStats(datasource),
-		withGPUNamespaceDetails(datasource),
-		withGPUTimeSeries(datasource),
-		withGPUTopK(datasource),
-		withGPUNamespaceTable(datasource),
-		withGPUWorkloadTable(datasource),
+		dashboard.AddVariable("namespace",
+			listVar.List(
+				labelValuesVar.PrometheusLabelValues("namespace",
+					dashboards.AddVariableDatasource(datasource),
+					labelValuesVar.Matchers(
+						promql.SetLabelMatchers(
+							`acm_rs:namespace:gpu_usage{cluster="$cluster",profile="$profile"}`,
+							[]promql.LabelMatcher{},
+						)),
+				),
+				listVar.DisplayName("Namespace"),
+				listVar.DefaultValue("$__all"),
+				listVar.AllowAllValue(true),
+				listVar.AllowMultiple(true),
+			),
+		),
+
+		withGPUNamespaceSection(datasource),
+		withGPUWorkloadSection(datasource),
 	)
 }

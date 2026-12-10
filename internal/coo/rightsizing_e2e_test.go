@@ -122,6 +122,7 @@ func TestRightSizing_HubCluster_BothEnabled(t *testing.T) {
 		for _, expected := range allRSDashboardIDs {
 			assert.Contains(t, names, expected, "dashboard %q should be rendered", expected)
 		}
+		assert.Contains(t, names, "acm-rs-gpu-utilization", "GPU right-sizing defaults on when its ADC key is omitted")
 	})
 
 	t.Run("all RS dashboards are in the analytics namespace", func(t *testing.T) {
@@ -218,6 +219,7 @@ func TestRightSizing_HubCluster_BothDisabled(t *testing.T) {
 		{Name: addon.KeyRightSizingDelegated, Value: "true"},
 		{Name: addon.KeyPlatformNamespaceRightSizing, Value: "disabled"},
 		{Name: addon.KeyPlatformVirtualizationRightSizing, Value: "disabled"},
+		{Name: addon.KeyPlatformGPURightSizing, Value: "disabled"},
 	}
 
 	k8s := reconcileHubResources(t, cv)

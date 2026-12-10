@@ -21,10 +21,10 @@ const (
 	testClusterLbl = ""
 )
 
-// TestWorkloadAndPodQueriesDeclareAllVariables ensures every $variable used in workload/pod queries is declared.
+// TestWorkloadAndPodQueriesDeclareAllVariables ensures every $variable used in workload/pod/GPU queries is declared.
 func TestWorkloadAndPodQueriesDeclareAllVariables(t *testing.T) {
 	for _, build := range []func(string, string, string) (dashboard.Builder, error){
-		BuildWorkloadRightSizing, BuildWorkloadDetail, BuildPodRightSizing, BuildPodDetail,
+		BuildWorkloadRightSizing, BuildWorkloadDetail, BuildPodRightSizing, BuildPodDetail, BuildGPUUtilization,
 	} {
 		db, err := build(testProject, testDatasource, testClusterLbl)
 		require.NoError(t, err)
