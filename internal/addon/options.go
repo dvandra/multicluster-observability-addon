@@ -107,8 +107,8 @@ type RightSizingOptions struct {
 	VirtualizationEnabled bool
 	WorkloadEnabled       bool
 	PodEnabled            bool
-	// GPUEnabled is opt-in. Omitted ADC keys stay disabled so existing hubs
-	// do not start GPU recording rules until the MCO CR turns the feature on.
+	// GPUEnabled defaults to true when the ADC key is omitted. An explicit
+	// "disabled" value turns GPU right-sizing off. It does not follow namespace.
 	GPUEnabled bool
 }
 
@@ -292,6 +292,7 @@ func BuildOptions(addOnDeployment *addonapiv1beta1.AddOnDeploymentConfig) (Optio
 	// Track if right-sizing keys were explicitly set
 	nsRSExplicitlySet := false
 	virtRSExplicitlySet := false
+	gpuRSExplicitlySet := false
 
 	for _, keyvalue := range addOnDeployment.Spec.CustomizedVariables {
 		switch keyvalue.Name {
@@ -382,6 +383,7 @@ func BuildOptions(addOnDeployment *addonapiv1beta1.AddOnDeploymentConfig) (Optio
 			opts.Platform.Enabled = true
 			opts.Platform.AnalyticsOptions.RightSizing.PodEnabled = keyvalue.Value == "enabled"
 		case KeyPlatformGPURightSizing:
+			gpuRSExplicitlySet = true
 			opts.Platform.Enabled = true
 			opts.Platform.AnalyticsOptions.RightSizing.GPUEnabled = keyvalue.Value == "enabled"
 		// User Workload Observability Options
@@ -415,7 +417,7 @@ func BuildOptions(addOnDeployment *addonapiv1beta1.AddOnDeploymentConfig) (Optio
 		}
 	}
 
-	// Auto-enable namespace and virtualization right-sizing when their keys are
+	// Auto-enable namespace, virtualization, and GPU right-sizing when their keys are
 	// not yet present in ADC.
 	//
 	// This is a bootstrap safety net for the window between ADC creation (by MCO
@@ -426,8 +428,8 @@ func BuildOptions(addOnDeployment *addonapiv1beta1.AddOnDeploymentConfig) (Optio
 	// - MCO mode: all keys set to "disabled" (MCO manages RS via Policy)
 	// - MCOA mode: keys set to "enabled"/"disabled" based on MCO CR spec
 	//
-	// Workload, pod, and GPU right-sizing are opt-in: they stay disabled until MCO
-	// writes their keys as "enabled". GPU does not inherit the namespace switch.
+	// Workload and pod right-sizing stay disabled until MCO writes their keys.
+	// GPU defaults on when its key is absent, and does not follow namespace.
 	if !nsRSExplicitlySet {
 		opts.Platform.Enabled = true
 		opts.Platform.AnalyticsOptions.RightSizing.NamespaceEnabled = true
@@ -435,6 +437,10 @@ func BuildOptions(addOnDeployment *addonapiv1beta1.AddOnDeploymentConfig) (Optio
 	if !virtRSExplicitlySet {
 		opts.Platform.Enabled = true
 		opts.Platform.AnalyticsOptions.RightSizing.VirtualizationEnabled = true
+	}
+	if !gpuRSExplicitlySet {
+		opts.Platform.Enabled = true
+		opts.Platform.AnalyticsOptions.RightSizing.GPUEnabled = true
 	}
 	if !opts.Platform.Metrics.CollectionEnabled {
 		opts.Platform.Metrics.UI.Enabled = false

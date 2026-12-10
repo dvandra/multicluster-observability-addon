@@ -36,7 +36,7 @@ const (
 	PodPrometheusRuleName      = "acm-rs-pod-prometheus-rules"
 	PodConfigMapName           = "rs-pod-config"
 
-	// GPU right-sizing constants. GPU is opt-in and uses one ConfigMap and one
+	// GPU right-sizing constants. GPU defaults on and uses one ConfigMap and one
 	// PrometheusRule covering namespace, workload, pod, and cluster series.
 	GPUPrometheusRuleName = "acm-rs-gpu-prometheus-rules"
 	GPUConfigMapName      = "rs-gpu-config"

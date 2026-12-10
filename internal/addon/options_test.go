@@ -68,6 +68,7 @@ func TestBuildOptions(t *testing.T) {
 						RightSizing: RightSizingOptions{
 							NamespaceEnabled:      true,
 							VirtualizationEnabled: true,
+							GPUEnabled:            true,
 						},
 					},
 				},
@@ -89,6 +90,7 @@ func TestBuildOptions(t *testing.T) {
 						RightSizing: RightSizingOptions{
 							NamespaceEnabled:      true,
 							VirtualizationEnabled: true,
+							GPUEnabled:            true,
 						},
 					},
 				},
@@ -120,6 +122,7 @@ func TestBuildOptions(t *testing.T) {
 						RightSizing: RightSizingOptions{
 							NamespaceEnabled:      true,
 							VirtualizationEnabled: true,
+							GPUEnabled:            true,
 						},
 					},
 				},
@@ -157,6 +160,7 @@ func TestBuildOptions(t *testing.T) {
 						RightSizing: RightSizingOptions{
 							NamespaceEnabled:      true,
 							VirtualizationEnabled: true,
+							GPUEnabled:            true,
 						},
 					},
 				},
@@ -201,6 +205,7 @@ func TestBuildOptions(t *testing.T) {
 						RightSizing: RightSizingOptions{
 							NamespaceEnabled:      true,
 							VirtualizationEnabled: true,
+							GPUEnabled:            true,
 						},
 					},
 				},
@@ -230,6 +235,7 @@ func TestBuildOptions(t *testing.T) {
 						RightSizing: RightSizingOptions{
 							NamespaceEnabled:      true,
 							VirtualizationEnabled: true,
+							GPUEnabled:            true,
 						},
 					},
 				},
@@ -259,6 +265,7 @@ func TestBuildOptions(t *testing.T) {
 						RightSizing: RightSizingOptions{
 							NamespaceEnabled:      true,
 							VirtualizationEnabled: true,
+							GPUEnabled:            true,
 						},
 					},
 				},
@@ -287,6 +294,7 @@ func TestBuildOptions(t *testing.T) {
 						RightSizing: RightSizingOptions{
 							NamespaceEnabled:      true,
 							VirtualizationEnabled: true,
+							GPUEnabled:            true,
 						},
 					},
 				},
@@ -309,6 +317,7 @@ func TestBuildOptions(t *testing.T) {
 						RightSizing: RightSizingOptions{
 							NamespaceEnabled:      true,
 							VirtualizationEnabled: true,
+							GPUEnabled:            true,
 						},
 					},
 				},
@@ -333,6 +342,7 @@ func TestBuildOptions(t *testing.T) {
 						RightSizing: RightSizingOptions{
 							WorkloadEnabled: true,
 							PodEnabled:      true,
+							GPUEnabled:      true,
 						},
 					},
 				},
@@ -352,7 +362,7 @@ func TestBuildOptions(t *testing.T) {
 			// This ensures the rendering pipeline runs so the addon framework can prune
 			// stale ManifestWork content when both RS features are disabled.
 			expectedOpts: Options{
-				Platform: PlatformOptions{Enabled: true, AnalyticsOptions: AnalyticsOptions{RightSizing: RightSizingOptions{}}},
+				Platform: PlatformOptions{Enabled: true, AnalyticsOptions: AnalyticsOptions{RightSizing: RightSizingOptions{GPUEnabled: true}}},
 			},
 		},
 		{
@@ -376,7 +386,7 @@ func TestBuildOptions(t *testing.T) {
 				},
 			},
 			expectedOpts: Options{
-				Platform:     PlatformOptions{Enabled: true, AnalyticsOptions: AnalyticsOptions{RightSizing: RightSizingOptions{}}},
+				Platform:     PlatformOptions{Enabled: true, AnalyticsOptions: AnalyticsOptions{RightSizing: RightSizingOptions{GPUEnabled: true}}},
 				NodeSelector: map[string]string{"node-role.kubernetes.io/infra": ""},
 				Tolerations: []corev1.Toleration{
 					{
@@ -400,7 +410,7 @@ func TestBuildOptions(t *testing.T) {
 			},
 			expectedOpts: Options{
 				InstanceSize: "medium",
-				Platform:     PlatformOptions{Enabled: true},
+				Platform:     PlatformOptions{Enabled: true, AnalyticsOptions: AnalyticsOptions{RightSizing: RightSizingOptions{GPUEnabled: true}}},
 			},
 		},
 		{
@@ -446,6 +456,7 @@ func TestBuildOptions(t *testing.T) {
 						RightSizing: RightSizingOptions{
 							NamespaceEnabled:      true,
 							VirtualizationEnabled: true,
+							GPUEnabled:            true,
 						},
 					},
 				},
@@ -466,7 +477,7 @@ func TestBuildOptions(t *testing.T) {
 				},
 			},
 			expectedOpts: Options{
-				Platform: PlatformOptions{Enabled: true, AnalyticsOptions: AnalyticsOptions{RightSizing: RightSizingOptions{}}},
+				Platform: PlatformOptions{Enabled: true, AnalyticsOptions: AnalyticsOptions{RightSizing: RightSizingOptions{GPUEnabled: true}}},
 				ProxyConfig: ProxyConfig{
 					HTTPProxy: &url.URL{
 						Scheme: "http",
@@ -491,7 +502,7 @@ func TestBuildOptions(t *testing.T) {
 				},
 			},
 			expectedOpts: Options{
-				Platform: PlatformOptions{Enabled: true},
+				Platform: PlatformOptions{Enabled: true, AnalyticsOptions: AnalyticsOptions{RightSizing: RightSizingOptions{GPUEnabled: true}}},
 				ProxyConfig: ProxyConfig{
 					HTTPSProxy: &url.URL{
 						Scheme: "https",
@@ -518,7 +529,7 @@ func TestBuildOptions(t *testing.T) {
 				},
 			},
 			expectedOpts: Options{
-				Platform: PlatformOptions{Enabled: true},
+				Platform: PlatformOptions{Enabled: true, AnalyticsOptions: AnalyticsOptions{RightSizing: RightSizingOptions{GPUEnabled: true}}},
 				ProxyConfig: ProxyConfig{
 					HTTPProxy: &url.URL{
 						Scheme: "http",
@@ -548,7 +559,7 @@ func TestBuildOptions(t *testing.T) {
 				},
 			},
 			expectedOpts: Options{
-				Platform: PlatformOptions{Enabled: true},
+				Platform: PlatformOptions{Enabled: true, AnalyticsOptions: AnalyticsOptions{RightSizing: RightSizingOptions{GPUEnabled: true}}},
 				ProxyConfig: ProxyConfig{
 					HTTPSProxy: &url.URL{
 						Scheme: "https",
@@ -572,7 +583,7 @@ func TestBuildOptions(t *testing.T) {
 				},
 			},
 			expectedOpts: Options{
-				Platform: PlatformOptions{Enabled: true},
+				Platform: PlatformOptions{Enabled: true, AnalyticsOptions: AnalyticsOptions{RightSizing: RightSizingOptions{GPUEnabled: true}}},
 				ProxyConfig: ProxyConfig{
 					HTTPProxy: &url.URL{
 						Scheme: "socks5",
@@ -604,6 +615,7 @@ func TestBuildOptions(t *testing.T) {
 						RightSizing: RightSizingOptions{
 							NamespaceEnabled:      true,
 							VirtualizationEnabled: true,
+							GPUEnabled:            true,
 						},
 					},
 				},
@@ -629,6 +641,7 @@ func TestBuildOptions(t *testing.T) {
 						RightSizing: RightSizingOptions{
 							NamespaceEnabled:      true,
 							VirtualizationEnabled: true,
+							GPUEnabled:            true,
 						},
 					},
 				},
@@ -879,21 +892,21 @@ func TestProxyConfig_ProxyURLForTarget(t *testing.T) {
 	}
 }
 
-// TestIndependentRightSizingOptions verifies that workload and pod right-sizing
-// are opt-in: they default to disabled when the keys are absent and are only
-// enabled when MCO explicitly writes the corresponding key as "enabled".
+// TestIndependentRightSizingOptions verifies workload and pod stay off until their
+// keys are set, while GPU defaults on unless its key is "disabled".
 func TestIndependentRightSizingOptions(t *testing.T) {
 	for _, tt := range []struct {
 		name               string
 		variables          []addonapiv1beta1.CustomizedVariable
 		workload, pod, gpu bool
 	}{
-		{"defaults", nil, false, false, false},
-		{"workload enabled", []addonapiv1beta1.CustomizedVariable{{Name: KeyPlatformWorkloadRightSizing, Value: "enabled"}}, true, false, false},
-		{"pod enabled", []addonapiv1beta1.CustomizedVariable{{Name: KeyPlatformPodRightSizing, Value: "enabled"}}, false, true, false},
+		{"defaults", nil, false, false, true},
+		{"workload enabled", []addonapiv1beta1.CustomizedVariable{{Name: KeyPlatformWorkloadRightSizing, Value: "enabled"}}, true, false, true},
+		{"pod enabled", []addonapiv1beta1.CustomizedVariable{{Name: KeyPlatformPodRightSizing, Value: "enabled"}}, false, true, true},
 		{"gpu enabled", []addonapiv1beta1.CustomizedVariable{{Name: KeyPlatformGPURightSizing, Value: "enabled"}}, false, false, true},
-		{"both disabled", []addonapiv1beta1.CustomizedVariable{{Name: KeyPlatformWorkloadRightSizing, Value: "disabled"}, {Name: KeyPlatformPodRightSizing, Value: "disabled"}}, false, false, false},
-		{"both enabled", []addonapiv1beta1.CustomizedVariable{{Name: KeyPlatformWorkloadRightSizing, Value: "enabled"}, {Name: KeyPlatformPodRightSizing, Value: "enabled"}}, true, true, false},
+		{"gpu disabled", []addonapiv1beta1.CustomizedVariable{{Name: KeyPlatformGPURightSizing, Value: "disabled"}}, false, false, false},
+		{"both disabled", []addonapiv1beta1.CustomizedVariable{{Name: KeyPlatformWorkloadRightSizing, Value: "disabled"}, {Name: KeyPlatformPodRightSizing, Value: "disabled"}}, false, false, true},
+		{"both enabled", []addonapiv1beta1.CustomizedVariable{{Name: KeyPlatformWorkloadRightSizing, Value: "enabled"}, {Name: KeyPlatformPodRightSizing, Value: "enabled"}}, true, true, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			opts, err := BuildOptions(&addonapiv1beta1.AddOnDeploymentConfig{Spec: addonapiv1beta1.AddOnDeploymentConfigSpec{CustomizedVariables: tt.variables}})
