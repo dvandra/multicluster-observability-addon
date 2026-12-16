@@ -901,17 +901,22 @@ func buildIncidentDetectionPersesDashboards() ([]persesv1.PersesDashboard, error
 	}, dsThanos, addoncfg.AnalyticsNamespace)
 }
 
+// buildNamespaceRSPersesDashboards returns the namespace right-sizing dashboard and the cluster and namespace weekday forecasts.
 func buildNamespaceRSPersesDashboards() ([]persesv1.PersesDashboard, error) {
 	return buildFromBuilders([]dashboardBuilderFunc{
 		rsperses.BuildNamespaceRightSizing,
+		rsperses.BuildClusterForecast,
+		rsperses.BuildNamespaceForecast,
 	}, dsThanos, addoncfg.AnalyticsNamespace)
 }
 
+// buildVMRSPersesDashboards returns the VM right-sizing dashboards and the VM weekday forecast.
 func buildVMRSPersesDashboards() ([]persesv1.PersesDashboard, error) {
 	return buildFromBuilders([]dashboardBuilderFunc{
 		rsperses.BuildVMOverview,
 		rsperses.BuildVMOverestimation,
 		rsperses.BuildVMUnderestimation,
+		rsperses.BuildVMForecast,
 	}, dsThanos, addoncfg.AnalyticsNamespace)
 }
 
@@ -929,10 +934,11 @@ func buildWorkloadRSPersesDashboards(includePods bool) func() ([]persesv1.Perses
 	}
 }
 
-// buildGPURSPersesDashboards builds the GPU utilization right-sizing dashboard.
+// buildGPURSPersesDashboards returns the GPU right-sizing dashboard and the GPU weekday forecast.
 func buildGPURSPersesDashboards() ([]persesv1.PersesDashboard, error) {
 	return buildFromBuilders([]dashboardBuilderFunc{
 		rsperses.BuildGPUUtilization,
+		rsperses.BuildGPUForecast,
 	}, dsThanos, addoncfg.AnalyticsNamespace)
 }
 

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// TestGeneratePrometheusRuleUsesProfilesAndInterval verifies GPU rules, profiles, and the DRA device count.
 func TestGeneratePrometheusRuleUsesProfilesAndInterval(t *testing.T) {
 	config := rightsizing.RSConfigMapData{
 		PrometheusRuleConfig: rightsizing.GetDefaultWorkloadPrometheusRuleConfig(),
@@ -34,6 +35,9 @@ func TestGeneratePrometheusRuleUsesProfilesAndInterval(t *testing.T) {
 	}
 	assert.Contains(t, records, "acm_rs:gpu:pod_workload:relabel:5m")
 	assert.Contains(t, records, `nvidia.com/gpu|amd.com/gpu`)
+	assert.Contains(t, records, "kube_resourceclaim_status_allocation_device_info")
+	assert.Contains(t, records, `gpu\\.nvidia\\.com|gpu\\.amd\\.com`)
+	assert.Contains(t, records, "kube_pod_resourceclaim_info")
 	assert.Contains(t, records, "[30m:]")
 	assert.Contains(t, records, "quantile_over_time(0.99,")
 	assert.Contains(t, records, "quantile_over_time(0.95,")

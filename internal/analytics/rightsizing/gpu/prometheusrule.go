@@ -10,8 +10,12 @@ import (
 
 const gpuMappingMetric = "acm_rs:gpu:pod_workload:relabel:5m"
 
-// gpuDeviceResource matches NVIDIA and AMD device requests.
+// gpuDeviceResource matches NVIDIA and AMD extended-resource requests.
 const gpuDeviceResource = `resource=~"nvidia.com/gpu|amd.com/gpu"`
+
+// gpuDRADriver matches NVIDIA and AMD Dynamic Resource Allocation drivers.
+// Other DRA devices, such as NICs, are not GPUs.
+const gpuDRADriver = `driver=~"gpu\\.nvidia\\.com|gpu\\.amd\\.com"`
 
 // aggregatedGPUMetrics are the rolling series rolled up over 1d for every profile.
 // gpu_type is included so the dashboard can show which device resource was requested.
@@ -64,11 +68,10 @@ func GeneratePrometheusRule(configData rightsizing.RSConfigMapData) (monitoringv
 	}, nil
 }
 
+// buildNamespaceRolling records 5m namespace GPU series. The request counts DRA devices and extended resources.
 func buildNamespaceRolling(nsFilter string, rb *rightsizing.RuleBuilder, interval string) []monitoringv1.Rule {
 	return []monitoringv1.Rule{
-		rb.Rule("acm_rs:namespace:gpu_request:5m", sumRolling(
-			fmt.Sprintf(`kube_pod_container_resource_requests{%s, %s, container!=""}`, nsFilter, gpuDeviceResource),
-			"namespace", interval)),
+		rb.Rule("acm_rs:namespace:gpu_request:5m", sumRolling(gpuDeviceCount(nsFilter, "namespace"), "namespace", interval)),
 		rb.Rule("acm_rs:namespace:gpu_usage:5m", sumRolling(
 			fmt.Sprintf(`accelerator_gpu_utilization{%s}`, nsFilter), "namespace", interval)),
 		rb.Rule("acm_rs:namespace:gpu_memory_used:5m", sumRolling(
@@ -88,6 +91,7 @@ func buildNamespaceRolling(nsFilter string, rb *rightsizing.RuleBuilder, interva
 	}
 }
 
+// buildWorkloadPodRolling records 5m pod and workload GPU series, with DRA devices joined to the owning pod.
 func buildWorkloadPodRolling(nsFilter string, rb *rightsizing.RuleBuilder, interval string) []monitoringv1.Rule {
 	rules := []monitoringv1.Rule{
 		rb.Rule(gpuMappingMetric, rsworkload.PodWorkloadRelabelExpr(nsFilter)),
@@ -100,8 +104,7 @@ func buildWorkloadPodRolling(nsFilter string, rb *rightsizing.RuleBuilder, inter
 	} {
 		rules = append(rules,
 			rb.Rule("acm_rs:"+level.name+":gpu_request:5m", joinedRolling(
-				fmt.Sprintf(`kube_pod_container_resource_requests{%s, %s, container!=""}`, nsFilter, gpuDeviceResource),
-				level.by, interval, true)),
+				gpuDeviceCountByPod(nsFilter), level.by, interval, true)),
 			rb.Rule("acm_rs:"+level.name+":gpu_usage:5m", joinedRolling(
 				fmt.Sprintf(`accelerator_gpu_utilization{%s}`, nsFilter), level.by, interval, true)),
 			rb.Rule("acm_rs:"+level.name+":gpu_memory_used:5m", joinedRolling(
@@ -121,10 +124,10 @@ func buildWorkloadPodRolling(nsFilter string, rb *rightsizing.RuleBuilder, inter
 	return rules
 }
 
+// buildClusterRolling records 5m cluster GPU series. The request counts DRA devices and extended resources.
 func buildClusterRolling(nsFilter string, rb *rightsizing.RuleBuilder, interval string) []monitoringv1.Rule {
 	return []monitoringv1.Rule{
-		rb.RuleNoJoin("acm_rs:cluster:gpu_request:5m", sumRolling(
-			fmt.Sprintf(`kube_pod_container_resource_requests{%s, %s, container!=""}`, nsFilter, gpuDeviceResource), "cluster", interval)),
+		rb.RuleNoJoin("acm_rs:cluster:gpu_request:5m", sumRolling(gpuDeviceCount(nsFilter, "cluster"), "cluster", interval)),
 		rb.RuleNoJoin("acm_rs:cluster:gpu_usage:5m", sumRolling(
 			fmt.Sprintf(`accelerator_gpu_utilization{%s}`, nsFilter), "cluster", interval)),
 		rb.RuleNoJoin("acm_rs:cluster:gpu_memory_used:5m", sumRolling(
@@ -166,6 +169,23 @@ func buildDaily(configData rightsizing.RSConfigMapData, rb *rightsizing.RuleBuil
 	return rules
 }
 
+// gpuDeviceCount adds DRA-allocated GPU devices to extended-resource GPU requests.
+// A side with no series contributes zero, so classic requests still count when DRA is absent.
+func gpuDeviceCount(nsFilter, by string) string {
+	dra := fmt.Sprintf(`count by (%s) (kube_resourceclaim_status_allocation_device_info{%s,%s})`, by, nsFilter, gpuDRADriver)
+	ext := fmt.Sprintf(`sum by (%s) (kube_pod_container_resource_requests{%s,%s,container!=""})`, by, nsFilter, gpuDeviceResource)
+	return fmt.Sprintf(`((%s) or ((%s) * 0)) + ((%s) or ((%s) * 0))`, dra, ext, ext, dra)
+}
+
+// gpuDeviceCountByPod is gpuDeviceCount labeled by pod, so workload rules can join the pod-to-workload mapping.
+// DRA devices are attached with kube_pod_resourceclaim_info.
+func gpuDeviceCountByPod(nsFilter string) string {
+	dra := fmt.Sprintf(`count by (namespace, pod) (kube_resourceclaim_status_allocation_device_info{%s,%s} * on (namespace, resourceclaim) group_left(pod) (kube_pod_resourceclaim_info{%s}))`, nsFilter, gpuDRADriver, nsFilter)
+	ext := fmt.Sprintf(`sum by (namespace, pod) (kube_pod_container_resource_requests{%s,%s,container!=""})`, nsFilter, gpuDeviceResource)
+	return fmt.Sprintf(`((%s) or ((%s) * 0)) + ((%s) or ((%s) * 0))`, dra, ext, ext, dra)
+}
+
+// sumRolling wraps a selector in a summed rolling window.
 func sumRolling(selector, by, interval string) string {
 	return fmt.Sprintf(`max_over_time(sum by (%s) (%s)[%s:])`, by, selector, interval)
 }

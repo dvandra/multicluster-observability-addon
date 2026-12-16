@@ -321,12 +321,16 @@ func TestAllDashboards_ProjectAndDatasourceThreading(t *testing.T) {
 		fn   func(string, string, string) (dashboard.Builder, error)
 	}{
 		{"NamespaceRightSizing", BuildNamespaceRightSizing},
+		{"ClusterForecast", BuildClusterForecast},
+		{"NamespaceForecast", BuildNamespaceForecast},
+		{"VMForecast", BuildVMForecast},
 		{"VMOverview", BuildVMOverview},
 		{"VMOverestimation", BuildVMOverestimation},
 		{"VMUnderestimation", BuildVMUnderestimation},
 		{"WorkloadRightSizing", BuildWorkloadRightSizing},
 		{"PodRightSizing", BuildPodRightSizing},
 		{"GPUUtilization", BuildGPUUtilization},
+		{"GPUForecast", BuildGPUForecast},
 		{"WorkloadDetail", BuildWorkloadDetail},
 		{"PodDetail", BuildPodDetail},
 	}

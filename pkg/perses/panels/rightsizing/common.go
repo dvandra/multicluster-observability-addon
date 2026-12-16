@@ -29,8 +29,8 @@ type StatPanelConfig struct {
 	Mappings []any
 }
 
-// BuildStatPanel creates a stat panel with the given configuration.
-// This provides a reusable way to create consistent stat panels across dashboards.
+// BuildStatPanel creates a stat panel queried instantly at the dashboard end.
+// A range query snaps that end back by a step, which hides a series newer than the step.
 func BuildStatPanel(datasourceName string, cfg StatPanelConfig) panelgroup.Option {
 	opts := []statPanel.Option{
 		statPanel.Calculation("last-number"),
@@ -51,7 +51,7 @@ func BuildStatPanel(datasourceName string, cfg StatPanelConfig) panelgroup.Optio
 		panelOpts = append(panelOpts, withStatMappings(cfg.Mappings))
 	}
 	panelOpts = append(panelOpts, panel.AddQuery(
-		query.PromQL(cfg.Query, dashboards.AddQueryDataSource(datasourceName)),
+		query.PromQL(cfg.Query, dashboards.AddQueryDataSource(datasourceName), query.Instant(true)),
 	))
 	return panelgroup.AddPanel(cfg.Title, panelOpts...)
 }

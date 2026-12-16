@@ -823,6 +823,7 @@ func TestBuildOptions(t *testing.T) {
 							Delegated:             true,
 							NamespaceEnabled:      true,
 							VirtualizationEnabled: true,
+							GPUEnabled:            true,
 						},
 					},
 				},
@@ -869,6 +870,7 @@ func TestBuildOptions(t *testing.T) {
 							Delegated:             false,
 							NamespaceEnabled:      false,
 							VirtualizationEnabled: false,
+							GPUEnabled:            true,
 						},
 					},
 				},
@@ -908,6 +910,7 @@ func TestBuildOptions(t *testing.T) {
 							VirtualizationEnabled: false,
 							WorkloadEnabled:       false,
 							PodEnabled:            false,
+							GPUEnabled:            true,
 						},
 					},
 				},
@@ -931,6 +934,7 @@ func TestBuildOptions(t *testing.T) {
 						RightSizing: RightSizingOptions{
 							NamespaceEnabled:      true,
 							VirtualizationEnabled: true,
+							GPUEnabled:            true,
 						},
 					},
 					Metrics: MetricsOptions{
@@ -1186,6 +1190,7 @@ func TestBuildOptions(t *testing.T) {
 						RightSizing: RightSizingOptions{
 							NamespaceEnabled:      true,
 							VirtualizationEnabled: true,
+							GPUEnabled:            true,
 						},
 					},
 					Metrics: MetricsOptions{
