@@ -5,6 +5,7 @@
 package rightsizing
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/perses/community-mixins/pkg/dashboards"
@@ -32,13 +33,22 @@ func gpuStat(datasource, title, description, metric string, unit *string, decima
 	})
 }
 
-// gpuPercentChart is the time-series style shared with the other right-sizing
-// charts. GPU utilization is already a 0-100 percent, so the axis uses
-// PercentUnit rather than the 0-1 ratio unit used for CPU.
-func gpuPercentChart() panel.Option {
+// gpuDevicesQuery is GPU utilization converted to devices in use.
+// DCGM reports each device as 0-100, so dividing the sum by 100 is a device count.
+func gpuDevicesQuery(metric string) string {
+	return wlStatWindow(metric, gpuSelector) + " / 100"
+}
+
+// gpuUtilQuery is the average utilization as a 0-1 ratio.
+// DCGM percents are 0-100, so the ratio is divided by 100 before PercentDecimalUnit.
+func gpuUtilQuery(usage, request string) string {
+	return "(" + wlStatWindow(usage, gpuSelector) + " / " + wlStatWindow(request, gpuSelector) + ") / 100"
+}
+
+func gpuDeviceChart() panel.Option {
 	return timeSeriesPanel.Chart(
 		timeSeriesPanel.WithYAxis(timeSeriesPanel.YAxis{
-			Format: &commonSdk.Format{Unit: &dashboards.PercentUnit, DecimalPlaces: 1},
+			Format: &commonSdk.Format{Unit: &dashboards.DecimalUnit, DecimalPlaces: 2},
 		}),
 		timeSeriesPanel.WithLegend(timeSeriesPanel.Legend{
 			Position: timeSeriesPanel.BottomPosition,
@@ -72,8 +82,12 @@ func gpuTable(title, description, datasource, by string, joinCols []string, iden
 			col.Sort = tablePanel.DescSort
 		}
 		cols = append(cols, col)
+		expr := metric.metric
+		if !stringsHasParen(expr) {
+			expr = wlTable(expr, gpuSelector, by)
+		}
 		queries = append(queries, panel.AddQuery(query.PromQL(
-			wlTable(metric.metric, gpuSelector, by),
+			expr,
 			dashboards.AddQueryDataSource(datasource),
 		)))
 	}
@@ -95,18 +109,37 @@ func gpuTable(title, description, datasource, by string, joinCols []string, iden
 	return panelgroup.AddPanel(title, options...)
 }
 
-// GPUNamespaceRecommendationPanel renders the namespace GPU recommendation stat.
-func GPUNamespaceRecommendationPanel(datasource string) panelgroup.Option {
-	return gpuStat(datasource, "GPU Recommendation",
-		"Recommended GPU utilization across namespaces in the selected cluster.",
-		"acm_rs:namespace:gpu_recommendation", &dashboards.PercentUnit, 1)
+func stringsHasParen(s string) bool {
+	for _, r := range s {
+		if r == '(' {
+			return true
+		}
+	}
+	return false
 }
 
-// GPUNamespaceUsagePanel renders the namespace GPU utilization stat.
+// GPUNamespaceDevicesPanel renders GPU devices in use, not the utilization percent.
+func GPUNamespaceDevicesPanel(datasource string) panelgroup.Option {
+	return BuildStatPanel(datasource, StatPanelConfig{
+		Title: "GPU Usage", Description: "GPU devices in use. Each device contributes its utilization percent divided by 100.",
+		Query: gpuDevicesQuery("acm_rs:namespace:gpu_usage"), Unit: &dashboards.DecimalUnit, Decimals: 2, FontSize: 40, Thresholds: nsStatThreshold,
+	})
+}
+
+// GPUNamespaceRecommendationPanel renders the namespace GPU recommendation as a device count.
+func GPUNamespaceRecommendationPanel(datasource string) panelgroup.Option {
+	return BuildStatPanel(datasource, StatPanelConfig{
+		Title: "GPU Recommendation", Description: "Recommended GPU devices across namespaces in the selected cluster.",
+		Query: gpuDevicesQuery("acm_rs:namespace:gpu_recommendation"), Unit: &dashboards.DecimalUnit, Decimals: 2, FontSize: 40, Thresholds: nsStatThreshold,
+	})
+}
+
+// GPUNamespaceUsagePanel renders average GPU utilization as a percent.
 func GPUNamespaceUsagePanel(datasource string) panelgroup.Option {
-	return gpuStat(datasource, "GPU Utilization",
-		"GPU utilization across namespaces in the selected cluster. DCGM reports each device as a percent, and this stat sums those percents.",
-		"acm_rs:namespace:gpu_usage", &dashboards.PercentUnit, 1)
+	return BuildStatPanel(datasource, StatPanelConfig{
+		Title: "GPU Utilization", Description: "Average GPU utilization. Summed device percents divided by requested devices.",
+		Query: gpuUtilQuery("acm_rs:namespace:gpu_usage", "acm_rs:namespace:gpu_request"), Unit: &dashboards.PercentDecimalUnit, Decimals: 1, FontSize: 40, Thresholds: nsUtilizationThreshold,
+	})
 }
 
 // GPUNamespaceRequestPanel renders the namespace GPU request stat.
@@ -118,18 +151,18 @@ func GPUNamespaceRequestPanel(datasource string) panelgroup.Option {
 
 // GPUNamespacePowerPanel renders the namespace GPU power stat.
 func GPUNamespacePowerPanel(datasource string) panelgroup.Option {
-	return gpuStat(datasource, "GPU Power",
+	return gpuStat(datasource, "GPU Power (W)",
 		"GPU power draw in watts across namespaces in the selected cluster.",
-		"acm_rs:namespace:gpu_power_usage_watts", &dashboards.DecimalUnit, 0)
+		"acm_rs:namespace:gpu_power_usage_watts", &dashboards.DecimalUnit, 1)
 }
 
 // GPUTopNamespacesPanel renders the top namespaces by GPU utilization.
 func GPUTopNamespacesPanel(datasource string) panelgroup.Option {
-	return panelgroup.AddPanel("GPU Utilization of Top Namespaces",
-		panel.Description("GPU utilization of the top 20 namespaces"),
-		gpuPercentChart(),
+	return panelgroup.AddPanel("GPU Usage of Top Namespaces",
+		panel.Description("GPU devices in use for the top 20 namespaces"),
+		gpuDeviceChart(),
 		panel.AddQuery(query.PromQL(
-			`topk(20, sum by (namespace) (acm_rs:namespace:gpu_usage{`+gpuSelector+`}))`,
+			`topk(20, sum by (namespace) (acm_rs:namespace:gpu_usage{`+gpuSelector+`}) / 100)`,
 			dashboards.AddQueryDataSource(datasource),
 			query.SeriesNameFormat("{{namespace}}"),
 		)),
@@ -139,27 +172,38 @@ func GPUTopNamespacesPanel(datasource string) panelgroup.Option {
 // GPUNamespaceTablePanel renders the per-namespace GPU right-sizing table.
 func GPUNamespaceTablePanel(datasource string) panelgroup.Option {
 	return gpuTable("GPU Namespace Table",
-		"GPU utilization, request, recommendation, memory, and power per namespace.",
-		datasource, "namespace", []string{"namespace"},
+		"GPU devices in use, utilization, request, recommendation, type, and power per namespace and GPU model.",
+		datasource, "namespace, modelName", []string{"namespace", "modelName"},
 		[]ColumnSettingsWithLink{
 			nsTblCol("namespace", "Namespace", tablePanel.LeftAlign, nil),
+			nsTblCol("modelName", "GPU Type", tablePanel.LeftAlign, nil),
 		},
-		gpuTableMetrics("namespace"),
+		gpuTableMetrics("namespace", "namespace"),
 	)
 }
 
-// GPUWorkloadRecommendationPanel renders the workload GPU recommendation stat.
-func GPUWorkloadRecommendationPanel(datasource string) panelgroup.Option {
-	return gpuStat(datasource, "GPU Recommendation",
-		"Recommended GPU utilization across workloads in the selected cluster.",
-		"acm_rs:workload:gpu_recommendation", &dashboards.PercentUnit, 1)
+// GPUWorkloadDevicesPanel renders workload GPU devices in use.
+func GPUWorkloadDevicesPanel(datasource string) panelgroup.Option {
+	return BuildStatPanel(datasource, StatPanelConfig{
+		Title: "GPU Usage", Description: "GPU devices in use across workloads. Each device contributes its utilization percent divided by 100.",
+		Query: gpuDevicesQuery("acm_rs:workload:gpu_usage"), Unit: &dashboards.DecimalUnit, Decimals: 2, FontSize: 40, Thresholds: nsStatThreshold,
+	})
 }
 
-// GPUWorkloadUsagePanel renders the workload GPU utilization stat.
+// GPUWorkloadRecommendationPanel renders the workload GPU recommendation as a device count.
+func GPUWorkloadRecommendationPanel(datasource string) panelgroup.Option {
+	return BuildStatPanel(datasource, StatPanelConfig{
+		Title: "GPU Recommendation", Description: "Recommended GPU devices across workloads in the selected cluster.",
+		Query: gpuDevicesQuery("acm_rs:workload:gpu_recommendation"), Unit: &dashboards.DecimalUnit, Decimals: 2, FontSize: 40, Thresholds: nsStatThreshold,
+	})
+}
+
+// GPUWorkloadUsagePanel renders average workload GPU utilization as a percent.
 func GPUWorkloadUsagePanel(datasource string) panelgroup.Option {
-	return gpuStat(datasource, "GPU Utilization",
-		"GPU utilization across workloads in the selected cluster. DCGM reports each device as a percent, and this stat sums those percents.",
-		"acm_rs:workload:gpu_usage", &dashboards.PercentUnit, 1)
+	return BuildStatPanel(datasource, StatPanelConfig{
+		Title: "GPU Utilization", Description: "Average GPU utilization across workloads. Summed device percents divided by requested devices.",
+		Query: gpuUtilQuery("acm_rs:workload:gpu_usage", "acm_rs:workload:gpu_request"), Unit: &dashboards.PercentDecimalUnit, Decimals: 1, FontSize: 40, Thresholds: nsUtilizationThreshold,
+	})
 }
 
 // GPUWorkloadRequestPanel renders the workload GPU request stat.
@@ -167,6 +211,13 @@ func GPUWorkloadRequestPanel(datasource string) panelgroup.Option {
 	return gpuStat(datasource, "GPU Request",
 		"GPU devices requested across workloads in the selected cluster.",
 		"acm_rs:workload:gpu_request", &dashboards.DecimalUnit, 0)
+}
+
+// GPUWorkloadPowerPanel renders workload GPU power in watts.
+func GPUWorkloadPowerPanel(datasource string) panelgroup.Option {
+	return gpuStat(datasource, "GPU Power (W)",
+		"GPU power draw in watts across workloads in the selected cluster.",
+		"acm_rs:workload:gpu_power_usage_watts", &dashboards.DecimalUnit, 1)
 }
 
 // GPUWorkloadMemoryPanel renders the workload GPU memory stat.
@@ -178,11 +229,11 @@ func GPUWorkloadMemoryPanel(datasource string) panelgroup.Option {
 
 // GPUTopWorkloadsPanel renders the top workloads by GPU utilization.
 func GPUTopWorkloadsPanel(datasource string) panelgroup.Option {
-	return panelgroup.AddPanel("GPU Utilization of Top Workloads",
-		panel.Description("GPU utilization of the top 20 workloads"),
-		gpuPercentChart(),
+	return panelgroup.AddPanel("GPU Usage of Top Workloads",
+		panel.Description("GPU devices in use for the top 20 workloads"),
+		gpuDeviceChart(),
 		panel.AddQuery(query.PromQL(
-			`topk(20, sum by (namespace, workload, workload_type) (acm_rs:workload:gpu_usage{`+gpuSelector+`}))`,
+			`topk(20, sum by (namespace, workload, workload_type) (acm_rs:workload:gpu_usage{`+gpuSelector+`}) / 100)`,
 			dashboards.AddQueryDataSource(datasource),
 			query.SeriesNameFormat("{{namespace}}/{{workload}} ({{workload_type}})"),
 		)),
@@ -192,25 +243,100 @@ func GPUTopWorkloadsPanel(datasource string) panelgroup.Option {
 // GPUWorkloadTablePanel renders the per-workload GPU right-sizing table.
 func GPUWorkloadTablePanel(datasource string) panelgroup.Option {
 	return gpuTable("GPU Workload Table",
-		"GPU utilization, request, recommendation, memory, and power per workload.",
-		datasource, "namespace, workload, workload_type", []string{"namespace", "workload", "workload_type"},
+		"GPU devices in use, utilization, request, recommendation, type, and power per workload and GPU model.",
+		datasource, "namespace, workload, workload_type, modelName", []string{"namespace", "workload", "workload_type", "modelName"},
 		[]ColumnSettingsWithLink{
 			nsTblCol("namespace", "Namespace", tablePanel.LeftAlign, nil),
 			nsTblCol("workload", "Workload", tablePanel.LeftAlign, nil),
 			nsTblCol("workload_type", "Type", tablePanel.LeftAlign, nil),
+			nsTblCol("modelName", "GPU Type", tablePanel.LeftAlign, nil),
 		},
-		gpuTableMetrics("workload"),
+		gpuTableMetrics("workload", "namespace, workload, workload_type"),
 	)
 }
 
-func gpuTableMetrics(level string) []gpuColumn {
+// GPUVMDevicesPanel renders VM GPU devices in use.
+func GPUVMDevicesPanel(datasource string) panelgroup.Option {
+	return BuildStatPanel(datasource, StatPanelConfig{
+		Title: "GPU Usage", Description: "GPU devices in use by virtual machines. Each device contributes its utilization percent divided by 100.",
+		Query: gpuDevicesQuery("acm_rs:vm:gpu_usage"), Unit: &dashboards.DecimalUnit, Decimals: 2, FontSize: 40, Thresholds: nsStatThreshold,
+	})
+}
+
+// GPUVMUsagePanel renders average VM GPU utilization as a percent.
+func GPUVMUsagePanel(datasource string) panelgroup.Option {
+	return BuildStatPanel(datasource, StatPanelConfig{
+		Title: "GPU Utilization", Description: "Average GPU utilization of virtual machines. Summed device percents divided by requested devices.",
+		Query: gpuUtilQuery("acm_rs:vm:gpu_usage", "acm_rs:vm:gpu_request"), Unit: &dashboards.PercentDecimalUnit, Decimals: 1, FontSize: 40, Thresholds: nsUtilizationThreshold,
+	})
+}
+
+// GPUVMRequestPanel renders VM GPU devices requested.
+func GPUVMRequestPanel(datasource string) panelgroup.Option {
+	return gpuStat(datasource, "GPU Request",
+		"GPU devices requested by virtual machines in the selected cluster.",
+		"acm_rs:vm:gpu_request", &dashboards.DecimalUnit, 2)
+}
+
+// GPUVMRecommendationPanel renders the VM GPU recommendation as a device count.
+func GPUVMRecommendationPanel(datasource string) panelgroup.Option {
+	return BuildStatPanel(datasource, StatPanelConfig{
+		Title: "GPU Recommendation", Description: "Recommended GPU devices for virtual machines in the selected cluster.",
+		Query: gpuDevicesQuery("acm_rs:vm:gpu_recommendation"), Unit: &dashboards.DecimalUnit, Decimals: 2, FontSize: 40, Thresholds: nsStatThreshold,
+	})
+}
+
+// GPUVMPowerPanel renders VM GPU power in watts.
+func GPUVMPowerPanel(datasource string) panelgroup.Option {
+	return gpuStat(datasource, "GPU Power (W)",
+		"GPU power draw in watts of virtual machines in the selected cluster.",
+		"acm_rs:vm:gpu_power_usage_watts", &dashboards.DecimalUnit, 1)
+}
+
+// GPUTopVMsPanel renders the top virtual machines by GPU devices in use.
+func GPUTopVMsPanel(datasource string) panelgroup.Option {
+	return panelgroup.AddPanel("GPU Usage of Top Virtual Machines",
+		panel.Description("GPU devices in use for the top 20 virtual machines"),
+		gpuDeviceChart(),
+		panel.AddQuery(query.PromQL(
+			`topk(20, sum by (namespace, vm) (acm_rs:vm:gpu_usage{`+gpuSelector+`}) / 100)`,
+			dashboards.AddQueryDataSource(datasource),
+			query.SeriesNameFormat("{{namespace}}/{{vm}}"),
+		)),
+	)
+}
+
+// GPUVMTablePanel renders the per-VM GPU right-sizing table.
+func GPUVMTablePanel(datasource string) panelgroup.Option {
+	return gpuTable("GPU Virtual Machine Table",
+		"GPU devices in use, utilization, request, recommendation, type, and power per virtual machine and GPU model.",
+		datasource, "namespace, vm, modelName", []string{"namespace", "vm", "modelName"},
+		[]ColumnSettingsWithLink{
+			nsTblCol("namespace", "Namespace", tablePanel.LeftAlign, nil),
+			nsTblCol("vm", "Virtual Machine", tablePanel.LeftAlign, nil),
+			nsTblCol("modelName", "GPU Type", tablePanel.LeftAlign, nil),
+		},
+		gpuTableMetrics("vm", "namespace, vm"),
+	)
+}
+
+func gpuTableMetrics(level, entityBy string) []gpuColumn {
 	prefix := "acm_rs:" + level + ":"
+	modelBy := entityBy + ", modelName"
+	model := wlTable(prefix+"gpu_model", gpuSelector, modelBy)
+	spread := func(metric, scale string) string {
+		value := wlTable(prefix+metric, gpuSelector, entityBy)
+		if scale != "" {
+			value += scale
+		}
+		return fmt.Sprintf(`(%s) * on (%s) group_left(modelName) (%s > bool 0)`, value, entityBy, model)
+	}
 	return []gpuColumn{
-		{"GPU Utilization %", &dashboards.PercentUnit, 1, prefix + "gpu_usage"},
-		{"GPU Request", &dashboards.DecimalUnit, 0, prefix + "gpu_request"},
-		{"GPU Recommendation", &dashboards.PercentUnit, 1, prefix + "gpu_recommendation"},
-		{"GPU Memory Used", &dashboards.BytesUnit, 1, prefix + "gpu_memory_used"},
-		{"GPU Memory Recommendation", &dashboards.BytesUnit, 1, prefix + "gpu_memory_recommendation"},
-		{"GPU Power (W)", &dashboards.DecimalUnit, 0, prefix + "gpu_power_usage_watts"},
+		{"GPU Usage", &dashboards.DecimalUnit, 2, model + " / 100"},
+		{"GPU Utilization %", &dashboards.PercentDecimalUnit, 1, wlTable(prefix+"gpu_model_util", gpuSelector, modelBy) + " / 100"},
+		{"GPU Request", &dashboards.DecimalUnit, 2, spread("gpu_request", "")},
+		{"GPU Recommendation", &dashboards.DecimalUnit, 2, spread("gpu_recommendation", " / 100")},
+		{"GPU Memory Used", &dashboards.BytesUnit, 1, spread("gpu_memory_used", "")},
+		{"GPU Power (W)", &dashboards.DecimalUnit, 1, spread("gpu_power_usage_watts", "")},
 	}
 }

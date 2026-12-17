@@ -21,10 +21,11 @@ import (
 // a stat row, a full-width trend, then the right-sizing table.
 func gpuSectionGrid() []acmHelpers.GridItem {
 	return []acmHelpers.GridItem{
-		{X: 0, Y: 0, W: 6, H: 4},
-		{X: 6, Y: 0, W: 6, H: 4},
-		{X: 12, Y: 0, W: 6, H: 4},
-		{X: 18, Y: 0, W: 6, H: 4},
+		{X: 0, Y: 0, W: 5, H: 4},
+		{X: 5, Y: 0, W: 5, H: 4},
+		{X: 10, Y: 0, W: 5, H: 4},
+		{X: 15, Y: 0, W: 5, H: 4},
+		{X: 20, Y: 0, W: 4, H: 4},
 		{X: 0, Y: 4, W: 24, H: 16},
 		{X: 0, Y: 20, W: 24, H: 10},
 	}
@@ -33,9 +34,10 @@ func gpuSectionGrid() []acmHelpers.GridItem {
 func withGPUNamespaceSection(datasource string) dashboard.Option {
 	return acmHelpers.AddCustomPanelGroup("GPU",
 		gpuSectionGrid(),
-		panels.GPUNamespaceRecommendationPanel(datasource),
+		panels.GPUNamespaceDevicesPanel(datasource),
 		panels.GPUNamespaceUsagePanel(datasource),
 		panels.GPUNamespaceRequestPanel(datasource),
+		panels.GPUNamespaceRecommendationPanel(datasource),
 		panels.GPUNamespacePowerPanel(datasource),
 		panels.GPUTopNamespacesPanel(datasource),
 		panels.GPUNamespaceTablePanel(datasource),
@@ -45,12 +47,26 @@ func withGPUNamespaceSection(datasource string) dashboard.Option {
 func withGPUWorkloadSection(datasource string) dashboard.Option {
 	return acmHelpers.AddCustomPanelGroup("Workloads",
 		gpuSectionGrid(),
-		panels.GPUWorkloadRecommendationPanel(datasource),
+		panels.GPUWorkloadDevicesPanel(datasource),
 		panels.GPUWorkloadUsagePanel(datasource),
 		panels.GPUWorkloadRequestPanel(datasource),
-		panels.GPUWorkloadMemoryPanel(datasource),
+		panels.GPUWorkloadRecommendationPanel(datasource),
+		panels.GPUWorkloadPowerPanel(datasource),
 		panels.GPUTopWorkloadsPanel(datasource),
 		panels.GPUWorkloadTablePanel(datasource),
+	)
+}
+
+func withGPUVMSection(datasource string) dashboard.Option {
+	return acmHelpers.AddCustomPanelGroup("Virtual Machines",
+		gpuSectionGrid(),
+		panels.GPUVMDevicesPanel(datasource),
+		panels.GPUVMUsagePanel(datasource),
+		panels.GPUVMRequestPanel(datasource),
+		panels.GPUVMRecommendationPanel(datasource),
+		panels.GPUVMPowerPanel(datasource),
+		panels.GPUTopVMsPanel(datasource),
+		panels.GPUVMTablePanel(datasource),
 	)
 }
 
@@ -114,7 +130,7 @@ func BuildGPUUtilization(project string, datasource string, clusterLabelName str
 					dashboards.AddVariableDatasource(datasource),
 					labelValuesVar.Matchers(
 						promql.SetLabelMatchers(
-							`acm_rs:namespace:gpu_usage{cluster="$cluster",profile="$profile"}`,
+							`{__name__=~"acm_rs:namespace:gpu_request|acm_rs:vm:gpu_request",cluster="$cluster",profile="$profile"}`,
 							[]promql.LabelMatcher{},
 						)),
 				),
@@ -127,5 +143,6 @@ func BuildGPUUtilization(project string, datasource string, clusterLabelName str
 
 		withGPUNamespaceSection(datasource),
 		withGPUWorkloadSection(datasource),
+		withGPUVMSection(datasource),
 	)
 }
