@@ -8,7 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/prometheus/prometheus/promql/parser"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestWeekdayForecastRequest verifies history-gated same-weekday samples, 10% headroom, and the 25% cap.
@@ -32,15 +34,20 @@ func TestWeekdayForecastRequest(t *testing.T) {
 	assert.Contains(t, expr, `profile", ".*"`)
 }
 
-// TestOffsetSelectorParsesSums verifies offset sits on the vector selector inside a sum.
+// TestOffsetSelectorParsesSums verifies offset sits on a range selector inside the sum.
 func TestOffsetSelectorParsesSums(t *testing.T) {
 	sumExpr := WeekdayForecastRequest(`sum(acm_rs:cluster:cpu_usage{cluster="c",profile="P95"})`)
 	assert.NotContains(t, sumExpr, ") offset")
-	assert.Contains(t, sumExpr, `sum(acm_rs:cluster:cpu_usage{cluster="c",profile="P95"} offset 7d)`)
+	assert.Contains(t, sumExpr, `sum(last_over_time(acm_rs:cluster:cpu_usage{cluster="c",profile="P95"}[1d] offset 7d))`)
 
 	byExpr := WeekdayLast(`sum by (namespace) (acm_rs:namespace:cpu_usage{cluster="c",profile="P95"})`)
 	assert.NotContains(t, byExpr, ") offset")
-	assert.Contains(t, byExpr, `sum by (namespace) (acm_rs:namespace:cpu_usage{cluster="c",profile="P95"} offset 7d)`)
+	assert.Contains(t, byExpr, `sum by (namespace) (last_over_time(acm_rs:namespace:cpu_usage{cluster="c",profile="P95"}[1d] offset 7d))`)
+
+	p := parser.NewParser(parser.Options{})
+	substituted := strings.ReplaceAll(sumExpr, "$history", "30")
+	_, err := p.ParseExpr(substituted)
+	require.NoError(t, err)
 }
 
 // TestForecastBandQuery verifies usage is divided by the weekday forecast.

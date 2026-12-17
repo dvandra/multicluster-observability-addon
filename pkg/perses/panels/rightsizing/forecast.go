@@ -81,12 +81,22 @@ func weekdaySample(selector string, days int) string {
 		offsetSelector(selector, fmt.Sprintf("%dd", days)), days, ForecastHistoryVar, days)
 }
 
-// offsetSelector places a PromQL offset on the vector selector inside sum or sum by.
-// Prometheus rejects offset after a grouped expression, so (sum(metric)) offset 7d does not parse.
+// offsetSelector reads one daily sample from duration ago.
+// offset is legal on a range selector, and illegal on sum(...): that is the
+// "offset modifier must be preceded by an instant vector selector" parse error.
+// last_over_time over 1d also finds the daily profile sample. A bare offset
+// only looks back 5 minutes, so a series recorded once a day is usually empty.
 func offsetSelector(selector, duration string) string {
+	return wrapSum(selector, func(inner string) string {
+		return fmt.Sprintf(`last_over_time(%s[1d] offset %s)`, inner, duration)
+	})
+}
+
+// wrapSum keeps sum and sum by around inner, so the offset stays on the selector.
+func wrapSum(selector string, innerFn func(string) string) string {
 	if strings.HasPrefix(selector, "sum(") && strings.HasSuffix(selector, ")") {
 		inner := selector[len("sum(") : len(selector)-1]
-		return "sum(" + offsetSelector(inner, duration) + ")"
+		return "sum(" + wrapSum(inner, innerFn) + ")"
 	}
 	const byPrefix = "sum by ("
 	if strings.HasPrefix(selector, byPrefix) {
@@ -94,10 +104,10 @@ func offsetSelector(selector, duration string) string {
 		if split > 0 && strings.HasSuffix(selector, ")") {
 			by := selector[:split+1]
 			inner := selector[split+len(") (") : len(selector)-1]
-			return by + " (" + offsetSelector(inner, duration) + ")"
+			return by + " (" + wrapSum(inner, innerFn) + ")"
 		}
 	}
-	return selector + " offset " + duration
+	return innerFn(selector)
 }
 
 // ForecastBandCellSettings colors a usage/forecast ratio below 80% red, 80–100% green, and above the forecast amber.
